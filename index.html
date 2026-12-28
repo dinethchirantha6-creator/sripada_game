@@ -6,9 +6,10 @@
   <link rel="icon" href="data:," />
   <title>Sri Pada Trail</title>
   <style>
-    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#16291d;touch-action:none}
+    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#132119;touch-action:none}
     canvas{display:block;width:100%;height:100%}
-    #hud{position:fixed;top:12px;left:12px;color:#f4f7f2;font-family:sans-serif;background:rgba(10,18,13,.78);padding:8px 12px;border-radius:10px;font-size:13px;z-index:5}
+    #hud{position:fixed;top:12px;left:108px;color:#f4f7f2;font-family:sans-serif;background:rgba(12,20,15,.78);padding:8px 12px;border-radius:10px;font-size:13px;z-index:5}
+    #radar{position:fixed;top:12px;left:12px;width:86px;height:86px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(14,24,18,.78);z-index:5}
     #msg{position:fixed;top:12px;right:12px;color:#fff2cc;font-family:sans-serif;background:rgba(125,52,18,.92);padding:8px 12px;border-radius:10px;font-size:13px;display:none;z-index:5}
     #joy{position:fixed;left:24px;bottom:24px;width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);z-index:5}
     #stick{position:absolute;left:40px;top:40px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92)}
@@ -17,6 +18,7 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+  <canvas id="radar" width="86" height="86"></canvas>
   <div id="hud">දුර: <span id="dist">0</span> m · ජීව: <span id="hp">100</span>% · <span id="state">සූදානම්</span></div>
   <div id="msg"></div>
   <div id="joy"><div id="stick"></div></div>
@@ -24,6 +26,7 @@
   <script>
     (function(){
       var canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+      var rCanvas=document.getElementById("radar"),rCtx=rCanvas.getContext("2d");
       var distEl=document.getElementById("dist"),hpEl=document.getElementById("hp"),stateEl=document.getElementById("state"),msgEl=document.getElementById("msg");
       function fit(){canvas.width=Math.max(300,window.innerWidth);canvas.height=Math.max(200,window.innerHeight)}
       fit();window.addEventListener("resize",fit);
@@ -42,24 +45,22 @@
         branches.push({z:bz,off:(rng(bz*1.7)-0.5)*1.8,w:3.2,cd:0});
       }
 
-      // Balanced 4-type jungle trees on BOTH sides
+      // Rocks & 4-type jungle trees on BOTH sides
       var props=[];
-      for(var i=0;i<1300;i++){
+      for(var i=0;i<1450;i++){
         var pz0=-6+rng(i*2.3)*510;
         var side=(i%2===0)?-1:1;
-        var dist=ROAD_HALF+3.4+Math.pow(rng(i*7.9+side*19),0.72)*30;
-        props.push({x:trailX(pz0)+side*dist,z:pz0,t:i%4,s:0.75+rng(i*11.3)*0.55});
-      }
-
-      // Pebbles / sand grains along the trail for realistic surface
-      var pebbles=[];
-      for(var p=0;p<650;p++){
-        var rz=4+rng(p*3.7)*490;
-        pebbles.push({
-          x:trailX(rz)+(rng(p*9.1)-0.5)*ROAD_HALF*1.75,
-          z:rz,
-          r:0.06+rng(p*17.3)*0.14,
-          c:rng(p*23.1)<0.5?"rgba(120,96,68,0.45)":"rgba(235,218,188,0.35)"
+        var isRock=(i%5===0);
+        var dist=isRock
+          ? ROAD_HALF+1.2+rng(i*6.1)*5.5
+          : ROAD_HALF+3.4+Math.pow(rng(i*7.9+side*19),0.72)*30;
+        props.push({
+          x:trailX(pz0)+side*dist,
+          z:pz0,
+          kind:isRock?"rock":"tree",
+          t:i%4,
+          s:(isRock?0.7:0.75)+rng(i*11.3)*(isRock?1.15:0.55),
+          seed:rng(i*19.7)
         });
       }
 
@@ -115,6 +116,25 @@
         return {sx:sx,sy:sy,sc:sc,dz:dz};
       }
 
+      function drawRock(t,sx,sy,sc,alpha){
+        var s=Math.min(1.2,Math.max(0.16,sc*0.042*t.s));
+        ctx.save();
+        ctx.globalAlpha=alpha;
+        ctx.translate(sx,sy);
+        ctx.scale(s,s);
+        ctx.fillStyle="rgba(0,0,0,0.34)";
+        ctx.beginPath();ctx.ellipse(4,4,44,14,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#525954";
+        ctx.beginPath();
+        ctx.moveTo(-42,2);ctx.lineTo(-32,-34);ctx.lineTo(-4,-52);ctx.lineTo(28,-40);ctx.lineTo(44,-8);ctx.lineTo(34,6);ctx.lineTo(-36,6);
+        ctx.closePath();ctx.fill();
+        ctx.fillStyle="#6c756e";
+        ctx.beginPath();ctx.moveTo(-28,-32);ctx.lineTo(-4,-50);ctx.lineTo(14,-36);ctx.lineTo(-14,-22);ctx.closePath();ctx.fill();
+        ctx.fillStyle="rgba(78,122,68,0.45)";
+        ctx.beginPath();ctx.ellipse(-8,-42,16,6,-0.2,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+      }
+
       function drawTree(t,sx,sy,sc,alpha){
         var s=Math.min(1.05,Math.max(0.16,sc*0.036*t.s));
         ctx.save();
@@ -122,27 +142,53 @@
         ctx.translate(sx,sy);
         ctx.scale(s,s);
         if(t.t===0){
-          ctx.fillStyle="#3d291b";ctx.fillRect(-5,-42,10,42);
+          ctx.fillStyle="#3a2618";ctx.fillRect(-5,-42,10,42);
           ctx.fillStyle="#12331b";ctx.beginPath();ctx.moveTo(0,-144);ctx.lineTo(-42,-76);ctx.lineTo(42,-76);ctx.closePath();ctx.fill();
           ctx.fillStyle="#1d4d29";ctx.beginPath();ctx.moveTo(0,-112);ctx.lineTo(-52,-42);ctx.lineTo(52,-42);ctx.closePath();ctx.fill();
         }else if(t.t===1){
-          ctx.fillStyle="#473223";ctx.fillRect(-7,-38,14,38);
-          ctx.fillStyle="#245724";
+          ctx.fillStyle="#453021";ctx.fillRect(-7,-38,14,38);
+          ctx.fillStyle="#225222";
           ctx.beginPath();ctx.arc(0,-72,34,0,Math.PI*2);ctx.arc(-24,-58,22,0,Math.PI*2);ctx.arc(24,-60,24,0,Math.PI*2);ctx.fill();
-          ctx.fillStyle="#397331";
+          ctx.fillStyle="#387030";
           ctx.beginPath();ctx.arc(-10,-84,18,0,Math.PI*2);ctx.fill();
         }else if(t.t===2){
           for(var b=-2;b<=2;b++){
-            ctx.strokeStyle=b%2===0?"#4e702f":"#345922";ctx.lineWidth=5;
+            ctx.strokeStyle=b%2===0?"#4c6e2e":"#325721";ctx.lineWidth=5;
             ctx.beginPath();ctx.moveTo(b*7,0);ctx.quadraticCurveTo(b*11,-58,b*17,-110);ctx.stroke();
           }
         }else{
-          ctx.strokeStyle="#594839";ctx.lineWidth=7;
+          ctx.strokeStyle="#574637";ctx.lineWidth=7;
           ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-48);ctx.lineTo(26,-82);ctx.moveTo(0,-36);ctx.lineTo(-24,-74);ctx.stroke();
-          ctx.fillStyle="#42632b";
+          ctx.fillStyle="#41612a";
           ctx.beginPath();ctx.arc(26,-88,20,0,Math.PI*2);ctx.arc(-24,-78,18,0,Math.PI*2);ctx.fill();
         }
         ctx.restore();
+      }
+
+      function drawRadar(){
+        rCtx.clearRect(0,0,86,86);
+        rCtx.save();
+        rCtx.beginPath();rCtx.arc(43,43,40,0,Math.PI*2);rCtx.clip();
+        rCtx.fillStyle="#182b1e";rCtx.fillRect(0,0,86,86);
+        rCtx.strokeStyle="#c9ae82";rCtx.lineWidth=5;rCtx.beginPath();
+        for(var dz=0;dz<=85;dz+=5){
+          var rz=pz+dz-35;
+          var rx=43+(trailX(rz)-px)*1.35;
+          var ry=68-dz*0.72;
+          if(dz===0)rCtx.moveTo(rx,ry);else rCtx.lineTo(rx,ry);
+        }
+        rCtx.stroke();
+        for(var i=0;i<streams.length;i++){
+          var s=streams[i];
+          if(s.z>pz-35&&s.z<pz+50){
+            var sx=43+(trailX(s.z)-px)*1.35;
+            var sy=68-(s.z-pz+35)*0.72;
+            rCtx.fillStyle="#399ec9";rCtx.fillRect(sx-12,sy-2,24,4);
+          }
+        }
+        rCtx.fillStyle="#ff6b3d";
+        rCtx.beginPath();rCtx.arc(43,68,4,0,Math.PI*2);rCtx.fill();
+        rCtx.restore();
       }
 
       var prev=performance.now();
@@ -181,110 +227,100 @@
 
         var w=canvas.width,h=canvas.height,horizon=h*0.36;
         var sky=ctx.createLinearGradient(0,0,0,horizon);
-        sky.addColorStop(0,"#12241c");sky.addColorStop(0.65,"#355744");sky.addColorStop(1,"#83a38c");
+        sky.addColorStop(0,"#142720");sky.addColorStop(0.65,"#3b5c4a");sky.addColorStop(1,"#93ada0");
         ctx.fillStyle=sky;ctx.fillRect(0,0,w,horizon);
 
-        // Distant mountain ridge silhouette
-        ctx.fillStyle="#24402f";
+        // Layered mountain peaks (Sri Pada silhouette)
+        ctx.fillStyle="#284235";
         ctx.beginPath();ctx.moveTo(0,horizon);
-        for(var mx=0;mx<=w;mx+=40){
-          var mh=Math.sin(mx*0.008+camX*0.04)*16+Math.cos(mx*0.021)*9;
-          ctx.lineTo(mx,horizon-12-mh);
+        for(var mx=0;mx<=w;mx+=32){
+          var peak=Math.exp(-Math.pow((mx-w*0.56+camX*2.4)/(w*0.18),2))*44;
+          var ridge=Math.sin(mx*0.011+camX*0.04)*14+Math.cos(mx*0.025)*7;
+          ctx.lineTo(mx,horizon-10-ridge-peak);
         }
         ctx.lineTo(w,horizon);ctx.closePath();ctx.fill();
 
         // Forest floor
         var ground=ctx.createLinearGradient(0,horizon,0,h);
-        ground.addColorStop(0,"#244227");ground.addColorStop(1,"#162b19");
+        ground.addColorStop(0,"#223d25");ground.addColorStop(1,"#132616");
         ctx.fillStyle=ground;ctx.fillRect(0,horizon,w,h-horizon);
 
-        // Smooth continuous sand trail corridor (no stripes)
+        // Continuous stripe-free sand & rock trail
         var zStart=Math.max(2,Math.floor(camZ+2));
-        var zEnd=zStart+76;
-        for(var z=zEnd;z>zStart;z-=2.0){
-          var zNext=z-2.0;
-          var p1=proj(trailX(z)-ROAD_HALF*1.24,z,w,h);
-          var p2=proj(trailX(z)+ROAD_HALF*1.24,z,w,h);
-          var p3=proj(trailX(zNext)+ROAD_HALF*1.24,zNext,w,h);
-          var p4=proj(trailX(zNext)-ROAD_HALF*1.24,zNext,w,h);
-          if(p1&&p2&&p3&&p4&&p2.sx>p1.sx&&p3.sx>p4.sx){
-            ctx.fillStyle="#2c542a";
-            ctx.beginPath();ctx.moveTo(p1.sx,p1.sy);ctx.lineTo(p2.sx,p2.sy);ctx.lineTo(p3.sx,p3.sy);ctx.lineTo(p4.sx,p4.sy);ctx.closePath();ctx.fill();
-          }
+        var zEnd=zStart+78;
+        var leftEdge=[],rightEdge=[],grassL=[],grassR=[];
+        for(var z=zStart;z<=zEnd;z+=1.8){
+          var gl=proj(trailX(z)-ROAD_HALF*1.25,z,w,h);
+          var gr=proj(trailX(z)+ROAD_HALF*1.25,z,w,h);
+          var sl=proj(trailX(z)-ROAD_HALF,z,w,h);
+          var sr=proj(trailX(z)+ROAD_HALF,z,w,h);
+          if(gl&&gr&&gr.sx>gl.sx){grassL.push(gl);grassR.push(gr);}
+          if(sl&&sr&&sr.sx>sl.sx){leftEdge.push(sl);rightEdge.push(sr);}
+        }
+        if(grassL.length>2){
+          ctx.fillStyle="#284d27";ctx.beginPath();
+          for(var i=0;i<grassL.length;i++)i===0?ctx.moveTo(grassL[i].sx,grassL[i].sy):ctx.lineTo(grassL[i].sx,grassL[i].sy);
+          for(var i=grassR.length-1;i>=0;i--)ctx.lineTo(grassR[i].sx,grassR[i].sy);
+          ctx.closePath();ctx.fill();
+        }
+        if(leftEdge.length>2){
+          var roadGrad=ctx.createLinearGradient(0,horizon,0,h);
+          roadGrad.addColorStop(0,"#9e8b70");roadGrad.addColorStop(0.5,"#bba37e");roadGrad.addColorStop(1,"#cbb28a");
+          ctx.fillStyle=roadGrad;ctx.beginPath();
+          for(var i=0;i<leftEdge.length;i++)i===0?ctx.moveTo(leftEdge[i].sx,leftEdge[i].sy):ctx.lineTo(leftEdge[i].sx,leftEdge[i].sy);
+          for(var i=rightEdge.length-1;i>=0;i--)ctx.lineTo(rightEdge[i].sx,rightEdge[i].sy);
+          ctx.closePath();ctx.fill();
+        }
 
-          var s1=proj(trailX(z)-ROAD_HALF,z,w,h);
-          var s2=proj(trailX(z)+ROAD_HALF,z,w,h);
-          var s3=proj(trailX(zNext)+ROAD_HALF,zNext,w,h);
-          var s4=proj(trailX(zNext)-ROAD_HALF,zNext,w,h);
-          if(!s1||!s2||!s3||!s4||s2.sx<=s1.sx||s3.sx<=s4.sx)continue;
-
-          var isStream=false;
-          for(var k=0;k<streams.length;k++){
-            if(Math.abs(z-streams[k].z)<streams[k].w*0.55){isStream=true;break;}
+        // Only 2 streams crossing the trail
+        for(var s=0;s<streams.length;s++){
+          var st=streams[s];
+          var wL=[],wR=[];
+          for(var wz=st.z-st.w*0.5;wz<=st.z+st.w*0.5;wz+=0.9){
+            var pL=proj(trailX(wz)-ROAD_HALF*1.05,wz,w,h);
+            var pR=proj(trailX(wz)+ROAD_HALF*1.05,wz,w,h);
+            if(pL&&pR&&pR.sx>pL.sx){wL.push(pL);wR.push(pR);}
           }
-          if(isStream){
-            var wg=ctx.createLinearGradient(0,s3.sy,0,s1.sy);
-            wg.addColorStop(0,"#267ca8");wg.addColorStop(0.5,"#399ec9");wg.addColorStop(1,"#267ca8");
-            ctx.fillStyle=wg;
-          }else{
-            var fade=Math.max(0,Math.min(1,(z-camZ)/76));
-            ctx.fillStyle=fade>0.65?"#b79d77":"#c6ab82";
-          }
-          ctx.beginPath();ctx.moveTo(s1.sx,s1.sy);ctx.lineTo(s2.sx,s2.sy);ctx.lineTo(s3.sx,s3.sy);ctx.lineTo(s4.sx,s4.sy);ctx.closePath();ctx.fill();
-
-          // Subtle water foam ripples
-          if(isStream){
-            ctx.strokeStyle="rgba(225,248,255,0.55)";
-            ctx.lineWidth=Math.max(1,s1.sc*0.04);
-            var wave=Math.sin(now*0.006+z)*((s2.sx-s1.sx)*0.12);
-            ctx.beginPath();
-            ctx.moveTo(s1.sx+6,s1.sy);
-            ctx.quadraticCurveTo((s1.sx+s2.sx)*0.5+wave,(s1.sy+s3.sy)*0.5,s2.sx-6,s3.sy);
-            ctx.stroke();
+          if(wL.length>1){
+            ctx.fillStyle="rgba(45,146,194,0.88)";ctx.beginPath();
+            for(var i=0;i<wL.length;i++)i===0?ctx.moveTo(wL[i].sx,wL[i].sy):ctx.lineTo(wL[i].sx,wL[i].sy);
+            for(var i=wR.length-1;i>=0;i--)ctx.lineTo(wR[i].sx,wR[i].sy);
+            ctx.closePath();ctx.fill();
+            ctx.strokeStyle="rgba(225,248,255,0.6)";ctx.lineWidth=1.5;
+            var mid=wL[Math.floor(wL.length/2)];
+            ctx.beginPath();ctx.moveTo(mid.sx+8,mid.sy);ctx.quadraticCurveTo((wL[0].sx+wR[0].sx)*0.5+Math.sin(now*0.005)*12,mid.sy+2,wR[wR.length-1].sx-8,mid.sy);ctx.stroke();
           }
         }
 
-        // Sand pebbles / texture
-        for(var pb=0;pb<pebbles.length;pb++){
-          var g=pebbles[pb];
-          if(g.z<camZ+2||g.z>camZ+45)continue;
-          var gp=proj(g.x,g.z,w,h);if(!gp)continue;
-          ctx.fillStyle=g.c;
-          ctx.beginPath();ctx.ellipse(gp.sx,gp.sy,Math.max(1,g.r*gp.sc*3.5),Math.max(0.8,g.r*gp.sc*1.5),0,0,Math.PI*2);ctx.fill();
-        }
-
-        // Depth-sorted props, branches & player
+        // Depth-sorted rocks, trees, fallen branches & player
         var list=[];
         for(var b2=0;b2<branches.length;b2++){
           var br2=branches[b2];var bp=proj(trailX(br2.z)+br2.off,br2.z,w,h);
           if(!bp)continue;
           list.push({z:br2.z,fn:(function(brr,pp){return function(){
-            var bw=Math.min(160,Math.max(12,brr.w*pp.sc*0.48));
-            var bh=Math.min(16,Math.max(4,pp.sc*0.14));
-            ctx.fillStyle="rgba(0,0,0,0.28)";
-            ctx.beginPath();ctx.roundRect(pp.sx-bw*0.5,pp.sy+2,bw,bh*0.6,bh*0.3);ctx.fill();
-            ctx.fillStyle="#573a22";
-            ctx.beginPath();ctx.roundRect(pp.sx-bw*0.5,pp.sy-bh*0.5,bw,bh,bh*0.5);ctx.fill();
+            var bw=Math.min(155,Math.max(12,brr.w*pp.sc*0.46));
+            var bh=Math.min(15,Math.max(4,pp.sc*0.13));
+            ctx.fillStyle="rgba(0,0,0,0.3)";ctx.beginPath();ctx.roundRect(pp.sx-bw*0.5,pp.sy+2,bw,bh*0.6,bh*0.3);ctx.fill();
+            ctx.fillStyle="#573a22";ctx.beginPath();ctx.roundRect(pp.sx-bw*0.5,pp.sy-bh*0.5,bw,bh,bh*0.5);ctx.fill();
           }})(br2,bp)});
         }
         for(var t2=0;t2<props.length;t2++){
-          var tr=props[t2];if(tr.z<camZ+2||tr.z>camZ+78)continue;
+          var tr=props[t2];if(tr.z<camZ+2||tr.z>camZ+80)continue;
           var tp=proj(tr.x,tr.z,w,h);if(!tp)continue;
-          var alpha=Math.max(0.28,Math.min(1,1.35-(tp.dz/78)));
-          list.push({z:tr.z,fn:(function(tree,pp,al){return function(){
-            drawTree(tree,pp.sx,pp.sy,pp.sc,al);
+          var alpha=Math.max(0.28,Math.min(1,1.35-(tp.dz/80)));
+          list.push({z:tr.z,fn:(function(item,pp,al){return function(){
+            if(item.kind==="rock")drawRock(item,pp.sx,pp.sy,pp.sc,al);
+            else drawTree(item,pp.sx,pp.sy,pp.sc,al);
           }})(tr,tp,alpha)});
         }
-
         var pp=proj(px,pz,w,h);
         if(pp){
           list.push({z:pz,fn:function(){
             var im=sprites[dir]||sprites.back||sprites.front;
-            var sh=Math.min(w,h)*0.2,sw=sh*0.72;
+            var sh=Math.min(w,h)*0.21,sw=sh*0.72;
             var bob=(moving&&grounded)?Math.abs(Math.sin(walk))*5:0;
             var jumpPx=jh*pp.sc*0.9;
-            ctx.fillStyle="rgba(0,0,0,0.38)";
-            ctx.beginPath();ctx.ellipse(pp.sx,pp.sy,sw*0.38,sw*0.11,0,0,Math.PI*2);ctx.fill();
+            ctx.fillStyle="rgba(0,0,0,0.4)";ctx.beginPath();ctx.ellipse(pp.sx,pp.sy,sw*0.38,sw*0.11,0,0,Math.PI*2);ctx.fill();
             if(im){
               ctx.save();ctx.translate(pp.sx,pp.sy-jumpPx-bob);
               if(moving&&grounded)ctx.rotate(Math.sin(walk)*0.05);
@@ -296,16 +332,12 @@
         list.sort(function(a,b){return b.z-a.z});
         for(var i=0;i<list.length;i++)list[i].fn();
 
-        // Distant jungle mist + subtle canopy vignette
-        var fog=ctx.createLinearGradient(0,horizon-20,0,horizon+h*0.26);
-        fog.addColorStop(0,"rgba(131,163,140,0.46)");
-        fog.addColorStop(1,"rgba(131,163,140,0)");
-        ctx.fillStyle=fog;ctx.fillRect(0,horizon-20,w,h*0.28);
+        // Distant mountain mist
+        var fog=ctx.createLinearGradient(0,horizon-24,0,horizon+h*0.25);
+        fog.addColorStop(0,"rgba(147,173,160,0.48)");fog.addColorStop(1,"rgba(147,173,160,0)");
+        ctx.fillStyle=fog;ctx.fillRect(0,horizon-24,w,h*0.27);
 
-        var vig=ctx.createRadialGradient(w*0.5,h*0.5,w*0.22,w*0.5,h*0.5,w*0.8);
-        vig.addColorStop(0,"rgba(0,0,0,0)");vig.addColorStop(1,"rgba(6,15,10,0.42)");
-        ctx.fillStyle=vig;ctx.fillRect(0,0,w,h);
-
+        drawRadar();
         distEl.textContent=Math.max(0,Math.round(pz-6));
         hpEl.textContent=hp;
         var st="නැවතී";if(!grounded)st="පනිමින්";else if(slow>0)st="සිරවුණා!";else if(moving)st="හරවමින්";
