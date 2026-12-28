@@ -13,7 +13,7 @@
   </style>
 </head>
 <body>
-  <div id="hud">කැලෑ පාර · දුර: <span id="dist">0</span> m</div>
+  <div id="hud">වැලි පාර · දුර: <span id="dist">0</span> m</div>
   <div id="joy"><div id="stick"></div></div>
   <button id="jump">පනින්න</button>
 
@@ -21,8 +21,8 @@
     import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x24362c);
-    scene.fog = new THREE.FogExp2(0x24362c, 0.022);
+    scene.background = new THREE.Color(0x26382e);
+    scene.fog = new THREE.FogExp2(0x26382e, 0.02);
 
     const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -30,15 +30,21 @@
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xa8c6b2, 0x22291e, 1.15));
-    const dirLight = new THREE.DirectionalLight(0xffe7c2, 1.1);
+    scene.add(new THREE.HemisphereLight(0xb7d1be, 0x262d20, 1.2));
+    const dirLight = new THREE.DirectionalLight(0xffe9c7, 1.15);
     dirLight.position.set(18, 30, 12);
     scene.add(dirLight);
 
     const torchLight = new THREE.PointLight(0xffa94d, 4.5, 20);
     scene.add(torchLight);
 
-    // Winding forest path helper (t >= 0 goes forward along the trail)
+    // Deterministic pseudo-random helper
+    function rand(seed) {
+      const x = Math.sin(seed * 91.3458) * 47453.5453;
+      return x - Math.floor(x);
+    }
+
+    // Winding forest trail
     function pathCenterX(t) {
       return Math.sin(t * 0.075) * 14 + Math.cos(t * 0.032) * 6;
     }
@@ -46,277 +52,19 @@
       return Math.sin(t * 0.04) * 1.6 + Math.max(0, (t - 10) * 0.035);
     }
 
-    // Build curved ground + dirt path ribbon
-    const segments = 160;
-    const maxLen = 220;
-    const halfForest = 42;
-    const halfRoad = 3.2;
+    // Procedural sand texture for the trail
+    function makeSandTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#c8aa7e';
+      ctx.fillRect(0, 0, 256, 256);
 
-    const positions = [];
-    const colors = [];
-    const indices = [];
-
-    const colForest = new THREE.Color(0x2c422b);
-    const colEdge = new THREE.Color(0x4b5c37);
-    const colRoad = new THREE.Color(0x8d7254);
-
-    for (let i = 0; i <= segments; i++) {
-      const t = (i / segments) * maxLen;
-      const cx = pathCenterX(t);
-      const cy = pathSlopeY(t);
-      const z = -t;
-
-      const xCols = [
-        { x: cx - halfForest, c: colForest },
-        { x: cx - halfRoad - 2.2, c: colEdge },
-        { x: cx - halfRoad, c: colRoad },
-        { x: cx + halfRoad, c: colRoad },
-        { x: cx + halfRoad + 2.2, c: colEdge },
-        { x: cx + halfForest, c: colForest }
-      ];
-
-      for (const p of xCols) {
-        positions.push(p.x, cy, z);
-        colors.push(p.c.r, p.c.g, p.c.b);
-      }
-    }
-
-    const rowStride = 6;
-    for (let i = 0; i < segments; i++) {
-      for (let j = 0; j < rowStride - 1; j++) {
-        const a = i * rowStride + j;
-        const b = (i + 1) * rowStride + j;
-        const c = (i + 1) * rowStride + (j + 1);
-        const d = i * rowStride + (j + 1);
-        indices.push(a, b, d, b, c, d);
-      }
-    }
-
-    const terrainGeo = new THREE.BufferGeometry();
-    terrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    terrainGeo.setIndex(indices);
-    terrainGeo.computeVertexNormals();
-
-    const terrain = new THREE.Mesh(
-      terrainGeo,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })
-    );
-    scene.add(terrain);
-
-    // Add trees & lanterns along both sides of the winding road
-    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3627 });
-    const crownGeo = new THREE.ConeGeometry(2.1, 4.8, 7);
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x25472a });
-    const postGeo = new THREE.CylinderGeometry(0.09, 0.12, 3.1, 6);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x2d2a28 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffbe6b });
-
-    for (let t = 6; t < maxLen - 10; t += 5.5) {
-      const cx = pathCenterX(t);
-      const cy = pathSlopeY(t);
-      const z = -t;
-
-      for (const side of [-1, 1]) {
-        const offset = halfRoad + 2.4 + ((t * 13 + (side > 0 ? 3 : 7)) % 14);
-        const tree = new THREE.Group();
-        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-        trunk.position.y = 1.6;
-        const crown = new THREE.Mesh(crownGeo, crownMat);
-        crown.position.y = 4.6;
-        crown.scale.setScalar(0.85 + ((t * 7) % 5) * 0.12);
-        tree.add(trunk, crown);
-        tree.position.set(cx + side * offset, cy, z);
-        scene.add(tree);
-      }
-
-      if (Math.round(t) % 22 < 6) {
-        const side = (Math.round(t / 22) % 2 === 0) ? -1 : 1;
-        const lamp = new THREE.Group();
-        const post = new THREE.Mesh(postGeo, postMat);
-        post.position.y = 1.55;
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), bulbMat);
-        bulb.position.y = 3.2;
-        lamp.add(post, bulb);
-        lamp.position.set(cx + side * (halfRoad + 0.65), cy, z);
-        scene.add(lamp);
-      }
-    }
-
-    // Remove dark rectangular box around PNG sprites using canvas keying
-    function loadKeyedTexture(url) {
-      return new Promise(resolve => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0);
-
-          const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const px = data.data;
-          const bgR = px[0], bgG = px[1], bgB = px[2];
-
-          for (let i = 0; i < px.length; i += 4) {
-            const r = px[i], g = px[i + 1], b = px[i + 2];
-            const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-            const lum = (r + g + b) / 3;
-            if (dist < 42 || lum < 28) {
-              px[i + 3] = 0;
-            } else if (dist < 70) {
-              px[i + 3] = Math.round(((dist - 42) / 28) * px[i + 3]);
-            }
-          }
-          ctx.putImageData(data, 0, 0);
-
-          const tex = new THREE.CanvasTexture(canvas);
-          tex.colorSpace = THREE.SRGBColorSpace;
-          resolve(tex);
-        };
-        img.src = url;
-      });
-    }
-
-    const [texFront, texBack, texLeft, texRight] = await Promise.all([
-      loadKeyedTexture('player_front.png'),
-      loadKeyedTexture('player_back.png'),
-      loadKeyedTexture('player_left.png'),
-      loadKeyedTexture('player_right.png')
-    ]);
-    const textures = { front: texFront, back: texBack, left: texLeft, right: texRight };
-
-    const spriteMat = new THREE.SpriteMaterial({ map: textures.back, transparent: true, alphaTest: 0.15 });
-    const player = new THREE.Sprite(spriteMat);
-    const baseW = 1.65, baseH = 2.3;
-    player.scale.set(baseW, baseH, 1);
-
-    let trailDist = 4; // progress along path (positive = forward)
-    let lateralOffset = 0; // left/right across the path
-    player.position.set(pathCenterX(trailDist), pathSlopeY(trailDist) + baseH * 0.5, -trailDist);
-    scene.add(player);
-
-    // Joystick controls
-    const joy = document.getElementById('joy');
-    const stick = document.getElementById('stick');
-    let moveX = 0, moveZ = 0, activeId = null;
-
-    joy.addEventListener('pointerdown', e => { activeId = e.pointerId; joy.setPointerCapture(e.pointerId); updateJoy(e); });
-    joy.addEventListener('pointermove', e => { if (e.pointerId === activeId) updateJoy(e); });
-    joy.addEventListener('pointerup', e => { if (e.pointerId === activeId) { activeId = null; moveX = moveZ = 0; stick.style.transform = 'translate(0,0)'; } });
-
-    function updateJoy(e) {
-      const r = joy.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2);
-      const dy = e.clientY - (r.top + r.height / 2);
-      const max = 38;
-      const len = Math.hypot(dx, dy) || 1;
-      const cl = Math.min(len, max);
-      const nx = (dx / len) * cl;
-      const ny = (dy / len) * cl;
-      stick.style.transform = `translate(${nx}px, ${ny}px)`;
-      moveX = nx / max;
-      moveZ = ny / max;
-    }
-
-    // Jump
-    let jumpOffset = 0, vy = 0, grounded = true;
-    document.getElementById('jump').addEventListener('click', () => {
-      if (grounded) { vy = 7.5; grounded = false; }
-    });
-
-    const distEl = document.getElementById('dist');
-    let last = performance.now();
-    let walkPhase = 0;
-    let currentDir = 'back';
-
-    function loop(now) {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-
-      const speed = Math.hypot(moveX, moveZ);
-      const isMoving = speed > 0.12;
-
-      lateralOffset = THREE.MathUtils.clamp(lateralOffset + moveX * 5.2 * dt, -halfRoad + 0.6, halfRoad - 0.6);
-      trailDist = THREE.MathUtils.clamp(trailDist - moveZ * 6.5 * dt, 0, maxLen - 12);
-
-      if (isMoving) {
-        if (Math.abs(moveX) > Math.abs(moveZ) * 1.15) {
-          currentDir = moveX > 0 ? 'right' : 'left';
-        } else {
-          currentDir = moveZ > 0 ? 'front' : 'back';
-        }
-        if (spriteMat.map !== textures[currentDir]) {
-          spriteMat.map = textures[currentDir];
-          spriteMat.needsUpdate = true;
-        }
-        walkPhase += dt * (8 + speed * 7);
-      } else {
-        walkPhase += dt * 1.4;
-      }
-
-      vy -= 18 * dt;
-      jumpOffset += vy * dt;
-      if (jumpOffset <= 0) {
-        jumpOffset = 0;
-        vy = 0;
-        grounded = true;
-      }
-
-      const stepWave = Math.sin(walkPhase);
-      const stepAbs = Math.abs(stepWave);
-      const bob = (grounded && isMoving) ? stepAbs * 0.16 : Math.sin(walkPhase) * 0.025;
-
-      const px = pathCenterX(trailDist) + lateralOffset;
-      const py = pathSlopeY(trailDist) + baseH * 0.5 + jumpOffset + bob;
-      const pz = -trailDist;
-      player.position.set(px, py, pz);
-
-      let scaleX = baseW, scaleY = baseH, rotation = 0;
-      if (!grounded) {
-        scaleX = baseW * 0.92;
-        scaleY = baseH * 1.09;
-      } else if (isMoving) {
-        scaleX = baseW * (1 + stepAbs * 0.06);
-        scaleY = baseH * (1 - stepAbs * 0.05);
-        rotation = stepWave * 0.08;
-      } else {
-        scaleY = baseH * (1 + Math.sin(walkPhase) * 0.015);
-      }
-      player.scale.set(scaleX, scaleY, 1);
-      spriteMat.rotation = rotation;
-
-      torchLight.position.set(px, py + 2.2, pz + 0.6);
-
-      const camDist = trailDist - 8;
-      const targetCam = new THREE.Vector3(
-        pathCenterX(Math.max(0, camDist)) + lateralOffset * 0.55,
-        pathSlopeY(Math.max(0, camDist)) + 4.1 + jumpOffset * 0.4,
-        -Math.max(0, camDist)
-      );
-      camera.position.lerp(targetCam, 0.1);
-
-      const lookDist = trailDist + 7;
-      camera.lookAt(
-        pathCenterX(lookDist) + lateralOffset * 0.25,
-        pathSlopeY(lookDist) + 1.2,
-        -lookDist
-      );
-
-      distEl.textContent = Math.round(trailDist);
-
-      renderer.render(scene, camera);
-      requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
-
-    addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-    });
-  </script>
-</body>
-</html>
+      for (let i = 0; i < 4500; i++) {
+        const x = rand(i * 1.1) * 256;
+        const y = rand(i * 2.3) * 256;
+        const r = 0.7 + rand(i * 3.7) * 1.8;
+        const v = rand(i * 5.1);
+        ctx.fillStyle = v > 0.6 ? 'rgba(236,214,179,0.45)' : (v > 0.25 ? 'rgba(155,124,86,0.38)' : 'rgba(95,74,50,0.28)');
+        ctx.beginPath();
