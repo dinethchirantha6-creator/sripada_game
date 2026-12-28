@@ -35,24 +35,21 @@
       var ROAD_HALF=4.4;
       function trailX(z){return Math.sin(z*0.032)*10+Math.cos(z*0.013)*4}
 
-      // Only 2 streams crossing the trail
       var streams=[{z:140,w:3.6,cd:0},{z:320,w:4.2,cd:0}];
 
-      // Fallen branches to jump over
       var branches=[];
       for(var bz=48;bz<470;bz+=64){
         if(Math.abs(bz-140)<20||Math.abs(bz-320)<20)continue;
         branches.push({z:bz,off:(rng(bz*1.7)-0.5)*1.8,w:3.2,cd:0});
       }
 
-      // Rocks & 4-type jungle trees on BOTH sides
       var props=[];
       for(var i=0;i<1450;i++){
         var pz0=-6+rng(i*2.3)*510;
         var side=(i%2===0)?-1:1;
         var isRock=(i%5===0);
         var dist=isRock
-          ? ROAD_HALF+1.2+rng(i*6.1)*5.5
+          ? ROAD_HALF+2.0+rng(i*6.1)*4.5
           : ROAD_HALF+3.4+Math.pow(rng(i*7.9+side*19),0.72)*30;
         props.push({
           x:trailX(pz0)+side*dist,
@@ -64,7 +61,6 @@
         });
       }
 
-      // Load PNG sprites & key out dark background
       var sprites={};
       ["front","back","left","right"].forEach(function(k){
         var im=new Image();
@@ -85,7 +81,6 @@
         im.src="player_"+k+".png";
       });
 
-      // Joystick + WASD / Arrows
       var joy=document.getElementById("joy"),stick=document.getElementById("stick");
       var jx=0,jy=0,pid=null,keys={};
       window.addEventListener("keydown",function(e){keys[e.key.toLowerCase()]=true;if(e.code==="Space")jump()});
@@ -116,22 +111,23 @@
         return {sx:sx,sy:sy,sc:sc,dz:dz};
       }
 
-      function drawRock(t,sx,sy,sc,alpha){
-        var s=Math.min(1.2,Math.max(0.16,sc*0.042*t.s));
+      function drawRock(t,sx,sy,sc,alpha,dz){
+        var nearBoost=1+Math.max(0,(26-dz)*0.055);
+        var s=Math.min(2.6,Math.max(0.18,sc*0.045*t.s*nearBoost));
         ctx.save();
         ctx.globalAlpha=alpha;
         ctx.translate(sx,sy);
         ctx.scale(s,s);
-        ctx.fillStyle="rgba(0,0,0,0.34)";
-        ctx.beginPath();ctx.ellipse(4,4,44,14,0,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle="#525954";
+        ctx.fillStyle="rgba(0,0,0,0.36)";
+        ctx.beginPath();ctx.ellipse(4,5,46,15,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#474e49";
         ctx.beginPath();
-        ctx.moveTo(-42,2);ctx.lineTo(-32,-34);ctx.lineTo(-4,-52);ctx.lineTo(28,-40);ctx.lineTo(44,-8);ctx.lineTo(34,6);ctx.lineTo(-36,6);
+        ctx.moveTo(-44,2);ctx.lineTo(-34,-36);ctx.lineTo(-4,-56);ctx.lineTo(30,-42);ctx.lineTo(46,-8);ctx.lineTo(35,6);ctx.lineTo(-37,6);
         ctx.closePath();ctx.fill();
-        ctx.fillStyle="#6c756e";
-        ctx.beginPath();ctx.moveTo(-28,-32);ctx.lineTo(-4,-50);ctx.lineTo(14,-36);ctx.lineTo(-14,-22);ctx.closePath();ctx.fill();
+        ctx.fillStyle="#636b64";
+        ctx.beginPath();ctx.moveTo(-30,-34);ctx.lineTo(-4,-53);ctx.lineTo(15,-38);ctx.lineTo(-15,-23);ctx.closePath();ctx.fill();
         ctx.fillStyle="rgba(78,122,68,0.45)";
-        ctx.beginPath();ctx.ellipse(-8,-42,16,6,-0.2,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.ellipse(-8,-44,16,6,-0.2,0,Math.PI*2);ctx.fill();
         ctx.restore();
       }
 
@@ -230,7 +226,6 @@
         sky.addColorStop(0,"#142720");sky.addColorStop(0.65,"#3b5c4a");sky.addColorStop(1,"#93ada0");
         ctx.fillStyle=sky;ctx.fillRect(0,0,w,horizon);
 
-        // Layered mountain peaks (Sri Pada silhouette)
         ctx.fillStyle="#284235";
         ctx.beginPath();ctx.moveTo(0,horizon);
         for(var mx=0;mx<=w;mx+=32){
@@ -240,12 +235,10 @@
         }
         ctx.lineTo(w,horizon);ctx.closePath();ctx.fill();
 
-        // Forest floor
         var ground=ctx.createLinearGradient(0,horizon,0,h);
         ground.addColorStop(0,"#223d25");ground.addColorStop(1,"#132616");
         ctx.fillStyle=ground;ctx.fillRect(0,horizon,w,h-horizon);
 
-        // Continuous stripe-free sand & rock trail
         var zStart=Math.max(2,Math.floor(camZ+2));
         var zEnd=zStart+78;
         var leftEdge=[],rightEdge=[],grassL=[],grassR=[];
@@ -272,7 +265,6 @@
           ctx.closePath();ctx.fill();
         }
 
-        // Only 2 streams crossing the trail
         for(var s=0;s<streams.length;s++){
           var st=streams[s];
           var wL=[],wR=[];
@@ -292,7 +284,6 @@
           }
         }
 
-        // Depth-sorted rocks, trees, fallen branches & player
         var list=[];
         for(var b2=0;b2<branches.length;b2++){
           var br2=branches[b2];var bp=proj(trailX(br2.z)+br2.off,br2.z,w,h);
@@ -309,7 +300,7 @@
           var tp=proj(tr.x,tr.z,w,h);if(!tp)continue;
           var alpha=Math.max(0.28,Math.min(1,1.35-(tp.dz/80)));
           list.push({z:tr.z,fn:(function(item,pp,al){return function(){
-            if(item.kind==="rock")drawRock(item,pp.sx,pp.sy,pp.sc,al);
+            if(item.kind==="rock")drawRock(item,pp.sx,pp.sy,pp.sc,al,tp.dz);
             else drawTree(item,pp.sx,pp.sy,pp.sc,al);
           }})(tr,tp,alpha)});
         }
@@ -332,7 +323,6 @@
         list.sort(function(a,b){return b.z-a.z});
         for(var i=0;i<list.length;i++)list[i].fn();
 
-        // Distant mountain mist
         var fog=ctx.createLinearGradient(0,horizon-24,0,horizon+h*0.25);
         fog.addColorStop(0,"rgba(147,173,160,0.48)");fog.addColorStop(1,"rgba(147,173,160,0)");
         ctx.fillStyle=fog;ctx.fillRect(0,horizon-24,w,h*0.27);
