@@ -49,7 +49,7 @@
         var side=(i%2===0)?-1:1;
         var isRock=(i%5===0);
         var dist=isRock
-          ? ROAD_HALF+2.0+rng(i*6.1)*4.5
+          ? ROAD_HALF+3.8+rng(i*6.1)*5.0
           : ROAD_HALF+3.4+Math.pow(rng(i*7.9+side*19),0.72)*30;
         props.push({
           x:trailX(pz0)+side*dist,
@@ -112,10 +112,11 @@
       }
 
       function drawRock(t,sx,sy,sc,alpha,dz){
-        var nearBoost=1+Math.max(0,(26-dz)*0.055);
-        var s=Math.min(2.6,Math.max(0.18,sc*0.045*t.s*nearBoost));
+        var depthScale=1/(1+dz*0.085);
+        var edgeFade=Math.max(0,Math.min(1,(dz-2.0)/3.5));
+        var s=Math.max(0.18,depthScale*1.95*t.s);
         ctx.save();
-        ctx.globalAlpha=alpha;
+        ctx.globalAlpha=alpha*edgeFade;
         ctx.translate(sx,sy);
         ctx.scale(s,s);
         ctx.fillStyle="rgba(0,0,0,0.36)";
