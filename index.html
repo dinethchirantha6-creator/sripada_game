@@ -1,357 +1,43 @@
-<!doctype html>
-<html lang="si">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Sri Pada Trail</title>
-  <style>
-    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#142219; touch-action:none; }
-    canvas { display:block; width:100%; height:100%; }
-    #hud { position:fixed; top:12px; left:12px; color:#f4f7f2; font-family:sans-serif; background:rgba(10,18,13,.75); padding:8px 12px; border-radius:10px; font-size:13px; line-height:1.45; }
-    #msg { position:fixed; top:12px; right:12px; color:#fff2cc; font-family:sans-serif; background:rgba(125,52,18,.88); padding:8px 12px; border-radius:10px; font-size:13px; display:none; }
-    #joy { position:fixed; left:24px; bottom:24px; width:126px; height:126px; border-radius:50%; background:rgba(255,255,255,.16); border:2px solid rgba(255,255,255,.45); }
-    #stick { position:absolute; left:41px; top:41px; width:44px; height:44px; border-radius:50%; background:rgba(255,255,255,.92); }
-    #jump { position:fixed; right:24px; bottom:40px; width:82px; height:82px; border-radius:50%; border:none; background:#c85a32; color:#fff; font-size:16px; font-weight:bold; box-shadow:0 6px 18px rgba(0,0,0,.4); }
-  </style>
-</head>
-<body>
-  <canvas id="game"></canvas>
-  <div id="hud">
-    දුර: <span id="dist">0</span> m · ජීව: <span id="hp">100</span>%<br>
-    තත්ත්වය: <span id="state">සූදානම්</span>
-  </div>
-  <div id="msg"></div>
-  <div id="joy"><div id="stick"></div></div>
-  <button id="jump">පනින්න</button>
-
-  <script type="module">
-    const canvas = document.getElementById('game');
-    const ctx = canvas.getContext('2d');
-    const distEl = document.getElementById('dist');
-    const hpEl = document.getElementById('hp');
-    const stateEl = document.getElementById('state');
-    const msgEl = document.getElementById('msg');
-
-    function resize() {
-      canvas.width = innerWidth * Math.min(devicePixelRatio, 2);
-      canvas.height = innerHeight * Math.min(devicePixelRatio, 2);
-    }
-    resize();
-    addEventListener('resize', resize);
-
-    function rand(seed) {
-      const x = Math.sin(seed * 91.3458) * 47453.5453;
-      return x - Math.floor(x);
-    }
-
-    // Winding sand trail center X as a function of Z (meters)
-    const ROAD_HALF = 56;
-    function trailX(z) {
-      return Math.sin(z * 0.012) * 190 + Math.cos(z * 0.005) * 85;
-    }
-
-    // Only 2 narrow streams crossing the trail
-    const streams = [
-      { z: 420, width: 46, hitCooldown: 0 },
-      { z: 980, width: 52, hitCooldown: 0 }
-    ];
-
-    // Fallen branches across parts of the trail (jump over them)
-    const branches = [];
-    for (let z = 170; z < 1300; z += 185) {
-      if (Math.abs(z - 420) < 45 || Math.abs(z - 980) < 45) continue;
-      const sideOffset = (rand(z * 2.1) - 0.5) * 42;
-      branches.push({
-        z,
-        xOffset: sideOffset,
-        len: 78,
-        angle: (rand(z * 5.7) - 0.5) * 0.35,
-        hitCooldown: 0
-      });
-    }
-
-    // 4 distinct tree types outside the trail
-    const trees = [];
-    for (let i = 0; i < 950; i++) {
-      const z = -220 + rand(i * 3.17) * 1650;
-      const cx = trailX(z);
-      const side = rand(i * 7.11) < 0.5 ? -1 : 1;
-      const dist = ROAD_HALF + 32 + Math.pow(rand(i * 11.3), 0.78) * 520;
-      trees.push({
-        x: cx + side * dist,
-        z,
-        type: Math.floor(rand(i * 13.7) * 4),
-        r: 18 + rand(i * 19.1) * 24,
-        rot: rand(i * 23.3) * Math.PI * 2
-      });
-    }
-
-    // Load PNG sprites and key out dark rectangular background
-    const sprites = {};
-    function loadSprite(key, url) {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const c = document.createElement('canvas');
-          c.width = img.width; c.height = img.height;
-          const g = c.getContext('2d');
-          g.drawImage(img, 0, 0);
-          const d = g.getImageData(0, 0, c.width, c.height);
-          const px = d.data;
-          const bgR = px[0], bgG = px[1], bgB = px[2];
-          for (let i = 0; i < px.length; i += 4) {
-            const dist = Math.hypot(px[i] - bgR, px[i + 1] - bgG, px[i + 2] - bgB);
-            const lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
-            if (dist < 48 || lum < 32) px[i + 3] = 0;
-          }
-          g.putImageData(d, 0, 0);
-          sprites[key] = c;
-        } catch {
-          sprites[key] = img;
-        }
-      };
-      img.src = url;
-    }
-    loadSprite('front', 'player_front.png');
-    loadSprite('back', 'player_back.png');
-    loadSprite('left', 'player_left.png');
-    loadSprite('right', 'player_right.png');
-
-    // Controls (Joystick + WASD/Arrows)
-    const joy = document.getElementById('joy');
-    const stick = document.getElementById('stick');
-    let joyX = 0, joyY = 0, activeId = null;
-    const keys = {};
-    addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
-    addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
-
-    joy.addEventListener('pointerdown', e => { activeId = e.pointerId; joy.setPointerCapture(e.pointerId); updateJoy(e); });
-    joy.addEventListener('pointermove', e => { if (e.pointerId === activeId) updateJoy(e); });
-    joy.addEventListener('pointerup', e => { if (e.pointerId === activeId) { activeId = null; joyX = joyY = 0; stick.style.transform = 'translate(0,0)'; } });
-
-    function updateJoy(e) {
-      const r = joy.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2);
-      const dy = e.clientY - (r.top + r.height / 2);
-      const max = 41, len = Math.hypot(dx, dy) || 1, cl = Math.min(len, max);
-      const nx = (dx / len) * cl, ny = (dy / len) * cl;
-      stick.style.transform = translate(${nx}px, ${ny}px);
-      joyX = nx / max; joyY = ny / max;
-    }
-
-    // Player starts on the sand trail
-    let px = trailX(0), pz = 0;
-    let jumpH = 0, vz = 0, grounded = true;
-    let hp = 100, slowTimer = 0, msgTimer = 0;
-    let dir = 'back', walkCycle = 0;
-    let camX = px, camZ = pz;
-
-    function showMsg(text) {
-      msgEl.textContent = text;
-      msgEl.style.display = 'block';
-      msgTimer = 1.7;
-    }
-
-    function triggerJump() {
-      if (grounded) { vz = 240; grounded = false; }
-    }
-    document.getElementById('jump').addEventListener('click', triggerJump);
-    addEventListener('keydown', e => { if (e.code === 'Space') triggerJump(); });
-
-    function drawTreeTopDown(t, sx, sy) {
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(t.rot);
-      const r = t.r;
-
-      if (t.type === 0) {
-        // Tall multi-cone jungle tree
-        ctx.fillStyle = '#14381e';
-        ctx.beginPath(); ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#22572b';
-        ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.15, r * 0.72, 0, Math.PI * 2); ctx.fill();
-      } else if (t.type === 1) {
-        // Broad tropical canopy
-        ctx.fillStyle = '#2c5e2b';
-        for (const [ox, oy, rr] of [[0,0,r*0.75],[-r*0.45,r*0.1,r*0.52],[r*0.42,-r*0.12,r*0.55]]) {
-          ctx.beginPath(); ctx.arc(ox, oy, rr, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (t.type === 2) {
-        // Bamboo / reed cluster
-        ctx.fillStyle = '#486e30';
-        for (let k = 0; k < 5; k++) {
-          const a = (k / 5) * Math.PI * 2;
-          ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, r * 0.34, 0, Math.PI * 2); ctx.fill();
-        }
-      } else {
-        // Gnarled branch tree
-        ctx.strokeStyle = '#5c4734';
-        ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.moveTo(-r * 0.7, 0); ctx.lineTo(r * 0.7, 0); ctx.stroke();
-        ctx.fillStyle = '#507534';
-        ctx.beginPath(); ctx.arc(-r * 0.45, -r * 0.2, r * 0.45, 0, Math.PI * 2); ctx.arc(r * 0.45, r * 0.2, r * 0.42, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    function loop(now) {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-
-      let ix = joyX + ((keys['d'] || keys['arrowright']) ? 1 : 0) - ((keys['a'] || keys['arrowleft']) ? 1 : 0);
-      let iy = joyY + ((keys['s'] || keys['arrowdown']) ? 1 : 0) - ((keys['w'] || keys['arrowup']) ? 1 : 0);
-      const mag = Math.hypot(ix, iy);
-      if (mag > 1) { ix /= mag; iy /= mag; }
-
-      if (slowTimer > 0) slowTimer -= dt;
-      if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.style.display = 'none'; }
-
-      const moving = mag > 0.12;
-      const speed = (slowTimer > 0 ? 110 : 230);
-      if (moving) {
-        px += ix * speed * dt;
-        pz += (-iy) * speed * dt;
-        if (Math.abs(ix) > Math.abs(iy) * 1.15) dir = ix > 0 ? 'right' : 'left';
-        else dir = iy > 0 ? 'front' : 'back';
-        walkCycle += dt * (slowTimer > 0 ? 6 : 12);
-      }
-
-      // Jump physics
-      vz -= 780 * dt;
-      jumpH += vz * dt;
-      if (jumpH <= 0) { jumpH = 0; vz = 0; grounded = true; }
-
-      // Branch collisions
-      for (const b of branches) {
-        if (b.hitCooldown > 0) b.hitCooldown -= dt;
-        const bx = trailX(b.z) + b.xOffset;
-        if (Math.abs(pz - b.z) < 16 && Math.abs(px - bx) < b.len * 0.52 && jumpH < 24 && b.hitCooldown <= 0) {
-          b.hitCooldown = 1.5;
-          slowTimer = 1.1;
-          hp = Math.max(0, hp - 10);
-          pz -= 16;
-          showMsg('වැටුණු අත්තක්! පැනලා යන්න');
-        }
-      }
-
-      // Stream collisions (only on the 2 narrow streams)
-      for (const s of streams) {
-        if (s.hitCooldown > 0) s.hitCooldown -= dt;
-        const cx = trailX(s.z);
-        if (Math.abs(pz - s.z) < s.width * 0.45 && Math.abs(px - cx) < ROAD_HALF + 8 && jumpH < 24 && s.hitCooldown <= 0) {
-          s.hitCooldown = 1.5;
-          slowTimer = 1.2;
-          hp = Math.max(0, hp - 15);
-          showMsg('වතුර පාර! පැනලා මඟහරින්න');
-        }
-      }
-
-      // Smooth camera follows player freely
-      camX += (px - camX) * Math.min(1, dt * 6);
-      camZ += (pz - camZ) * Math.min(1, dt * 6);
-
-      const w = canvas.width, h = canvas.height;
-      const originX = w * 0.5 - camX;
-      const originY = h * 0.62 + camZ;
-
-      // Dense forest floor
-      ctx.fillStyle = '#203b22';
-      ctx.fillRect(0, 0, w, h);
-
-      // Draw winding sand trail
-      const zMin = Math.floor(camZ - h * 0.72);
-      const zMax = Math.ceil(camZ + h * 0.45);
-
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      // Grass border
-      ctx.strokeStyle = '#345a31';
-      ctx.lineWidth = ROAD_HALF * 2.55;
-      ctx.beginPath();
-      for (let z = zMin; z <= zMax; z += 14) {
-        const sx = originX + trailX(z);
-        const sy = originY - z;
-        if (z === zMin) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-      }
-      ctx.stroke();
-
-      // Sand path
-      ctx.strokeStyle = '#cbb084';
-      ctx.lineWidth = ROAD_HALF * 2;
-      ctx.beginPath();
-      for (let z = zMin; z <= zMax; z += 14) {
-        const sx = originX + trailX(z);
-        const sy = originY - z;
-        if (z === zMin) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-      }
-      ctx.stroke();
-
-      // 2 narrow streams crossing the trail
-      for (const s of streams) {
-        if (s.z < zMin - 40 || s.z > zMax + 40) continue;
-        const cx = trailX(s.z);
-        const sy = originY - s.z;
-        ctx.strokeStyle = '#2f95c7';
-        ctx.lineWidth = s.width;
-        ctx.beginPath();
-        ctx.moveTo(originX + cx - ROAD_HALF * 2.2, sy - 10);
-        ctx.quadraticCurveTo(originX + cx, sy + 10, originX + cx + ROAD_HALF * 2.2, sy - 6);
-        ctx.stroke();
-      }
-
-      // Fallen branches
-      for (const b of branches) {
-        if (b.z < zMin - 30 || b.z > zMax + 30) continue;
-        const bx = originX + trailX(b.z) + b.xOffset;
-        const by = originY - b.z;
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(b.angle);
-        ctx.fillStyle = '#5c3f26';
-        ctx.fillRect(-b.len * 0.5, -7, b.len, 14);
-        ctx.fillStyle = '#2d5c28';
-        ctx.beginPath(); ctx.arc(-b.len * 0.45, 0, 12, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-
-      // Dense trees of 4 types around the trail
-      for (const t of trees) {
-        if (t.z < zMin - 60 || t.z > zMax + 60) continue;
-        const sx = originX + t.x;
-        const sy = originY - t.z;
-        if (sx < -80 || sx > w + 80) continue;
-        drawTreeTopDown(t, sx, sy);
-      }
-
-      // Player shadow + sprite
-      const psx = originX + px;
-      const psy = originY - pz;
-      const spr = sprites[dir] || sprites.back || sprites.front;
-      const bob = (moving && grounded) ? Math.abs(Math.sin(walkCycle)) * 5 : 0;
-
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(psx, psy + 6, Math.max(10, 22 - jumpH * 0.2), Math.max(5, 10 - jumpH * 0.1), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (spr) {
-        const sw = 68, sh = 92;
-        ctx.save();
-        ctx.translate(psx, psy - jumpH - bob);
-        if (moving && grounded) ctx.rotate(Math.sin(walkCycle) * 0.06);
-        ctx.drawImage(spr, -sw * 0.5, -sh * 0.82, sw, sh);
-        ctx.restore();
-      }
-
-      distEl.textContent = Math.max(0, Math.round(pz / 10));
-      hpEl.textContent = hp;
-      stateEl.textContent = !grounded ? 'පනිමින්' : (slowTimer > 0 ? 'සිරවුණා!' : (moving ? 'හරවමින්' : 'නැවතී'));
-
-      requestAnimationFrame(loop);
-    }
-    let last = performance.now();
-    requestAnimationFrame(loop);
-  </script>
-</body>
-</html>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Sri Pada Trail</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18301d;touch-action:none}canvas{display:block;width:100%;height:100%}#hud{position:fixed;top:10px;left:10px;color:#fff;font:13px sans-serif;background:rgba(0,0,0,.65);padding:6px 10px;border-radius:8px}#joy{position:fixed;left:20px;bottom:20px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid #fff6}#stick{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:#fff}#jump{position:fixed;right:20px;bottom:34px;width:76px;height:76px;border-radius:50%;border:0;background:#c85a32;color:#fff;font-weight:bold}</style></head><body><canvas id="c"></canvas><div id="hud">දුර: <span id="d">0</span>m · ජීව: <span id="h">100</span>%</div><div id="joy"><div id="stick"></div></div><button id="jump">පනින්න</button><script>
+const c=document.getElementById("c"),ctx=c.getContext("2d"),dEl=document.getElementById("d"),hEl=document.getElementById("h");
+const fit=()=>{c.width=innerWidth;c.height=innerHeight};fit();addEventListener("resize",fit);
+const rng=n=>{const x=Math.sin(n*78.233)*43758.5453;return x-Math.floor(x)};
+const roadX=z=>Math.sin(z*0.01)*200+Math.cos(z*0.004)*80,R=66;
+const streams=[{z:450,w:46,cd:0},{z:1050,w:52,cd:0}];
+const branches=[];for(let z=180;z<1400;z+=210)if(Math.abs(z-450)>60&&Math.abs(z-1050)>60)branches.push({z,off:(rng(z)-.5)*40,cd:0});
+const trees=[];for(let i=0;i<900;i++){const z=-200+rng(i*2.3)*1700,s=rng(i*5)<.5?-1:1;trees.push({x:roadX(z)+s*(R+35+rng(i*7)*420),z,t:i%4,r:18+rng(i*11)*22})}
+const spr={};["front","back","left","right"].forEach(k=>{const i=new Image();i.src="player_"+k+".png";i.onload=()=>spr[k]=i});
+const joy=document.getElementById("joy"),stick=document.getElementById("stick"),keys={};
+let jx=0,jy=0,pid=null,px=roadX(0),pz=0,camX=px,camZ=0,jh=0,vz=0,g=true,hp=100,slow=0,dir="back",walk=0;
+addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=1;if(e.code==="Space"&&g){vz=250;g=false}});
+addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=0});
+document.getElementById("jump").onclick=()=>{if(g){vz=250;g=false}};
+const setJ=(x,y)=>{const r=joy.getBoundingClientRect(),dx=x-r.left-r.width/2,dy=y-r.top-r.height/2,l=Math.hypot(dx,dy)||1,cl=Math.min(l,35);stick.style.transform=`translate(${dx/l*cl}px,${dy/l*cl}px)`;jx=dx/l*(cl/35);jy=dy/l*(cl/35)};
+joy.onpointerdown=e=>{pid=e.pointerId;joy.setPointerCapture(pid);setJ(e.clientX,e.clientY)};
+joy.onpointermove=e=>{if(e.pointerId===pid)setJ(e.clientX,e.clientY)};
+joy.onpointerup=e=>{if(e.pointerId===pid){pid=null;jx=jy=0;stick.style.transform="translate(0,0)"}};
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  let ix=jx+(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),iy=jy+(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+  const m=Math.hypot(ix,iy);if(m>1){ix/=m;iy/=m}if(slow>0)slow-=dt;
+  const mov=m>.12;if(mov){const sp=slow>0?115:230;px+=ix*sp*dt;pz-=iy*sp*dt;dir=Math.abs(ix)>Math.abs(iy)*1.15?(ix>0?"right":"left"):(iy>0?"front":"back");walk+=dt*11}
+  vz-=780*dt;jh+=vz*dt;if(jh<=0){jh=0;vz=0;g=true}
+  for(const b of branches){if(b.cd>0)b.cd-=dt;if(Math.abs(pz-b.z)<18&&Math.abs(px-roadX(b.z)-b.off)<48&&jh<24&&b.cd<=0){b.cd=1.5;slow=1.1;hp=Math.max(0,hp-10);pz-=18}}
+  for(const s of streams){if(s.cd>0)s.cd-=dt;if(Math.abs(pz-s.z)<s.w*.45&&Math.abs(px-roadX(s.z))<R+10&&jh<24&&s.cd<=0){s.cd=1.5;slow=1.2;hp=Math.max(0,hp-15)}}
+  camX+=(px-camX)*Math.min(1,dt*6.5);camZ+=(pz-camZ)*Math.min(1,dt*6.5);
+  const ox=c.width/2-camX,oy=c.height*.64+camZ;
+  ctx.fillStyle="#224224";ctx.fillRect(0,0,c.width,c.height);
+  const z0=Math.floor(camZ-c.height*.78),z1=Math.ceil(camZ+c.height*.48);
+  const path=(w,col)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap="round";ctx.beginPath();for(let z=z0;z<=z1;z+=16){const x=ox+roadX(z),y=oy-z;z===z0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke()};
+  path(R*2.55,"#386334");path(R*2,"#d1b588");
+  for(const s of streams){if(s.z<z0-50||s.z>z1+50)continue;ctx.strokeStyle="#2f95c7";ctx.lineWidth=s.w;ctx.beginPath();ctx.moveTo(ox+roadX(s.z)-R*2.2,oy-s.z-8);ctx.lineTo(ox+roadX(s.z)+R*2.2,oy-s.z+8);ctx.stroke()}
+  for(const b of branches){if(b.z<z0-40||b.z>z1+40)continue;ctx.fillStyle="#5e4026";ctx.fillRect(ox+roadX(b.z)+b.off-44,oy-b.z-7,88,14)}
+  const cols=["#143b1e","#2f6b2d","#537d36","#588238"];
+  for(const t of trees){if(t.z<z0-60||t.z>z1+60)continue;const sx=ox+t.x,sy=oy-t.z;if(sx>-80&&sx<c.width+80){ctx.fillStyle=cols[t.t];ctx.beginPath();ctx.arc(sx,sy,t.r,0,7);ctx.fill()}}
+  const psx=ox+px,psy=oy-pz,im=spr[dir]||spr.back||spr.front,bob=mov&&g?Math.abs(Math.sin(walk))*5:0;
+  ctx.fillStyle="rgba(0,0,0,.35)";ctx.beginPath();ctx.ellipse(psx,psy+6,Math.max(10,22-jh*.2),9,0,0,7);ctx.fill();
+  if(im)ctx.drawImage(im,psx-36,psy-jh-bob-80,72,96);else{ctx.fillStyle="#e67e22";ctx.beginPath();ctx.arc(psx,psy-jh-bob-24,20,0,7);ctx.fill()}
+  dEl.textContent=Math.max(0,Math.round(pz/10));hEl.textContent=hp;requestAnimationFrame(loop);
+}requestAnimationFrame(loop);
+</script></body></html>
