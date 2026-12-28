@@ -1,33 +1,195 @@
-ers = [
-          { yT: -175, yB: -95, w: 55, c: '#14381e' },
-          { yT: -140, yB: -68, w: 68, c: '#1c4a27' },
-          { yT: -102, yB: -42, w: 78, c: '#265e32' }
-        ];
-        for (const t of tiers) {
-          ctx.fillStyle = t.c;
-          ctx.beginPath(); ctx.moveTo(0, t.yT); ctx.lineTo(-t.w, t.yB); ctx.lineTo(t.w, t.yB); ctx.closePath(); ctx.fill();
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Sri Pada Trail</title>
+  <style>
+    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#142219; touch-action:none; }
+    canvas { display:block; width:100%; height:100%; }
+    #hud { position:fixed; top:12px; left:12px; color:#f4f7f2; font-family:sans-serif; background:rgba(10,18,13,.75); padding:8px 12px; border-radius:10px; font-size:13px; line-height:1.45; }
+    #msg { position:fixed; top:12px; right:12px; color:#fff2cc; font-family:sans-serif; background:rgba(125,52,18,.88); padding:8px 12px; border-radius:10px; font-size:13px; display:none; }
+    #joy { position:fixed; left:24px; bottom:24px; width:126px; height:126px; border-radius:50%; background:rgba(255,255,255,.16); border:2px solid rgba(255,255,255,.45); }
+    #stick { position:absolute; left:41px; top:41px; width:44px; height:44px; border-radius:50%; background:rgba(255,255,255,.92); }
+    #jump { position:fixed; right:24px; bottom:40px; width:82px; height:82px; border-radius:50%; border:none; background:#c85a32; color:#fff; font-size:16px; font-weight:bold; box-shadow:0 6px 18px rgba(0,0,0,.4); }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    දුර: <span id="dist">0</span> m · ජීව: <span id="hp">100</span>%<br>
+    තත්ත්වය: <span id="state">සූදානම්</span>
+  </div>
+  <div id="msg"></div>
+  <div id="joy"><div id="stick"></div></div>
+  <button id="jump">පනින්න</button>
+
+  <script type="module">
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const distEl = document.getElementById('dist');
+    const hpEl = document.getElementById('hp');
+    const stateEl = document.getElementById('state');
+    const msgEl = document.getElementById('msg');
+
+    function resize() {
+      canvas.width = innerWidth * Math.min(devicePixelRatio, 2);
+      canvas.height = innerHeight * Math.min(devicePixelRatio, 2);
+    }
+    resize();
+    addEventListener('resize', resize);
+
+    function rand(seed) {
+      const x = Math.sin(seed * 91.3458) * 47453.5453;
+      return x - Math.floor(x);
+    }
+
+    // Winding sand trail center X as a function of Z (meters)
+    const ROAD_HALF = 56;
+    function trailX(z) {
+      return Math.sin(z * 0.012) * 190 + Math.cos(z * 0.005) * 85;
+    }
+
+    // Only 2 narrow streams crossing the trail
+    const streams = [
+      { z: 420, width: 46, hitCooldown: 0 },
+      { z: 980, width: 52, hitCooldown: 0 }
+    ];
+
+    // Fallen branches across parts of the trail (jump over them)
+    const branches = [];
+    for (let z = 170; z < 1300; z += 185) {
+      if (Math.abs(z - 420) < 45 || Math.abs(z - 980) < 45) continue;
+      const sideOffset = (rand(z * 2.1) - 0.5) * 42;
+      branches.push({
+        z,
+        xOffset: sideOffset,
+        len: 78,
+        angle: (rand(z * 5.7) - 0.5) * 0.35,
+        hitCooldown: 0
+      });
+    }
+
+    // 4 distinct tree types outside the trail
+    const trees = [];
+    for (let i = 0; i < 950; i++) {
+      const z = -220 + rand(i * 3.17) * 1650;
+      const cx = trailX(z);
+      const side = rand(i * 7.11) < 0.5 ? -1 : 1;
+      const dist = ROAD_HALF + 32 + Math.pow(rand(i * 11.3), 0.78) * 520;
+      trees.push({
+        x: cx + side * dist,
+        z,
+        type: Math.floor(rand(i * 13.7) * 4),
+        r: 18 + rand(i * 19.1) * 24,
+        rot: rand(i * 23.3) * Math.PI * 2
+      });
+    }
+
+    // Load PNG sprites and key out dark rectangular background
+    const sprites = {};
+    function loadSprite(key, url) {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.width; c.height = img.height;
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0);
+          const d = g.getImageData(0, 0, c.width, c.height);
+          const px = d.data;
+          const bgR = px[0], bgG = px[1], bgB = px[2];
+          for (let i = 0; i < px.length; i += 4) {
+            const dist = Math.hypot(px[i] - bgR, px[i + 1] - bgG, px[i + 2] - bgB);
+            const lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
+            if (dist < 48 || lum < 32) px[i + 3] = 0;
+          }
+          g.putImageData(d, 0, 0);
+          sprites[key] = c;
+        } catch {
+          sprites[key] = img;
         }
-      } else if (type === 1) {
-        ctx.fillStyle = '#523b2a';
-        ctx.fillRect(-10, -48, 20, 48);
-        ctx.fillStyle = '#265425';
-        for (const [ox, oy, r] of [[0,-86,48],[-36,-70,34],[36,-72,36],[0,-114,32]]) {
-          ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.fill();
+      };
+      img.src = url;
+    }
+    loadSprite('front', 'player_front.png');
+    loadSprite('back', 'player_back.png');
+    loadSprite('left', 'player_left.png');
+    loadSprite('right', 'player_right.png');
+
+    // Controls (Joystick + WASD/Arrows)
+    const joy = document.getElementById('joy');
+    const stick = document.getElementById('stick');
+    let joyX = 0, joyY = 0, activeId = null;
+    const keys = {};
+    addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    joy.addEventListener('pointerdown', e => { activeId = e.pointerId; joy.setPointerCapture(e.pointerId); updateJoy(e); });
+    joy.addEventListener('pointermove', e => { if (e.pointerId === activeId) updateJoy(e); });
+    joy.addEventListener('pointerup', e => { if (e.pointerId === activeId) { activeId = null; joyX = joyY = 0; stick.style.transform = 'translate(0,0)'; } });
+
+    function updateJoy(e) {
+      const r = joy.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      const max = 41, len = Math.hypot(dx, dy) || 1, cl = Math.min(len, max);
+      const nx = (dx / len) * cl, ny = (dy / len) * cl;
+      stick.style.transform = translate(${nx}px, ${ny}px);
+      joyX = nx / max; joyY = ny / max;
+    }
+
+    // Player starts on the sand trail
+    let px = trailX(0), pz = 0;
+    let jumpH = 0, vz = 0, grounded = true;
+    let hp = 100, slowTimer = 0, msgTimer = 0;
+    let dir = 'back', walkCycle = 0;
+    let camX = px, camZ = pz;
+
+    function showMsg(text) {
+      msgEl.textContent = text;
+      msgEl.style.display = 'block';
+      msgTimer = 1.7;
+    }
+
+    function triggerJump() {
+      if (grounded) { vz = 240; grounded = false; }
+    }
+    document.getElementById('jump').addEventListener('click', triggerJump);
+    addEventListener('keydown', e => { if (e.code === 'Space') triggerJump(); });
+
+    function drawTreeTopDown(t, sx, sy) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(t.rot);
+      const r = t.r;
+
+      if (t.type === 0) {
+        // Tall multi-cone jungle tree
+        ctx.fillStyle = '#14381e';
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#22572b';
+        ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.15, r * 0.72, 0, Math.PI * 2); ctx.fill();
+      } else if (t.type === 1) {
+        // Broad tropical canopy
+        ctx.fillStyle = '#2c5e2b';
+        for (const [ox, oy, rr] of [[0,0,r*0.75],[-r*0.45,r*0.1,r*0.52],[r*0.42,-r*0.12,r*0.55]]) {
+          ctx.beginPath(); ctx.arc(ox, oy, rr, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.fillStyle = '#3f7333';
-        ctx.beginPath(); ctx.arc(-12, -96, 26, 0, Math.PI * 2); ctx.fill();
-      } else if (type === 2) {
-        for (let b = -2; b <= 2; b++) {
-          ctx.strokeStyle = b % 2 === 0 ? '#577a35' : '#3d6328';
-          ctx.lineWidth = 8;
-          ctx.beginPath(); ctx.moveTo(b * 10, 0); ctx.quadraticCurveTo(b * 18, -72, b * 28, -145); ctx.stroke();
+      } else if (t.type === 2) {
+        // Bamboo / reed cluster
+        ctx.fillStyle = '#486e30';
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, r * 0.34, 0, Math.PI * 2); ctx.fill();
         }
       } else {
-        ctx.strokeStyle = '#6c5b4b';
-        ctx.lineWidth = 11;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -64); ctx.lineTo(38, -108); ctx.moveTo(0, -48); ctx.lineTo(-34, -96); ctx.stroke();
-        ctx.fillStyle = '#4a6e31';
-        ctx.beginPath(); ctx.arc(38, -114, 28, 0, Math.PI * 2); ctx.arc(-34, -100, 24, 0, Math.PI * 2); ctx.arc(0, -128, 22, 0, Math.PI * 2); ctx.fill();
+        // Gnarled branch tree
+        ctx.strokeStyle = '#5c4734';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(-r * 0.7, 0); ctx.lineTo(r * 0.7, 0); ctx.stroke();
+        ctx.fillStyle = '#507534';
+        ctx.beginPath(); ctx.arc(-r * 0.45, -r * 0.2, r * 0.45, 0, Math.PI * 2); ctx.arc(r * 0.45, r * 0.2, r * 0.42, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -42,168 +204,153 @@ ers = [
       if (mag > 1) { ix /= mag; iy /= mag; }
 
       if (slowTimer > 0) slowTimer -= dt;
-      if (msgTimer > 0) {
-        msgTimer -= dt;
-        if (msgTimer <= 0) msgEl.style.display = 'none';
-      }
+      if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.style.display = 'none'; }
 
       const moving = mag > 0.12;
-      const speed = (slowTimer > 0 ? 4.2 : 8.5);
+      const speed = (slowTimer > 0 ? 110 : 230);
       if (moving) {
         px += ix * speed * dt;
         pz += (-iy) * speed * dt;
         if (Math.abs(ix) > Math.abs(iy) * 1.15) dir = ix > 0 ? 'right' : 'left';
         else dir = iy > 0 ? 'front' : 'back';
-        walkCycle += dt * (slowTimer > 0 ? 6 : 11);
+        walkCycle += dt * (slowTimer > 0 ? 6 : 12);
       }
 
       // Jump physics
-      vz -= 24 * dt;
-      jumpZ += vz * dt;
-      if (jumpZ <= 0) { jumpZ = 0; vz = 0; grounded = true; }
+      vz -= 780 * dt;
+      jumpH += vz * dt;
+      if (jumpH <= 0) { jumpH = 0; vz = 0; grounded = true; }
 
-      // Obstacle collisions (only when not jumping high enough)
-      for (const ob of obstacles) {
-        if (ob.hitCooldown > 0) ob.hitCooldown -= dt;
-        const dx = Math.abs(px - ob.x);
-        const dz = Math.abs(pz - ob.z);
-        if (dx < ob.w * 0.55 && dz < ob.d * 0.55 && jumpZ < 1.05 && ob.hitCooldown <= 0) {
-          ob.hitCooldown = 1.4;
-          slowTimer = 1.2;
-          if (ob.type === 'branch') {
-            hp = Math.max(0, hp - 10);
-            pz -= 1.2;
-            showMsg('වැටුණු අත්තක්! පැනලා යන්න');
-          } else {
-            hp = Math.max(0, hp - 15);
-            showMsg('වතුර පාරක්! පැනලා මඟහරින්න');
-          }
+      // Branch collisions
+      for (const b of branches) {
+        if (b.hitCooldown > 0) b.hitCooldown -= dt;
+        const bx = trailX(b.z) + b.xOffset;
+        if (Math.abs(pz - b.z) < 16 && Math.abs(px - bx) < b.len * 0.52 && jumpH < 24 && b.hitCooldown <= 0) {
+          b.hitCooldown = 1.5;
+          slowTimer = 1.1;
+          hp = Math.max(0, hp - 10);
+          pz -= 16;
+          showMsg('වැටුණු අත්තක්! පැනලා යන්න');
         }
       }
 
-      // Smooth camera follow (keeps player steering freely)
-      camX += (px - camX) * Math.min(1, dt * 5.2);
-      camZ += ((pz - 9.2) - camZ) * Math.min(1, dt * 6.5);
+      // Stream collisions (only on the 2 narrow streams)
+      for (const s of streams) {
+        if (s.hitCooldown > 0) s.hitCooldown -= dt;
+        const cx = trailX(s.z);
+        if (Math.abs(pz - s.z) < s.width * 0.45 && Math.abs(px - cx) < ROAD_HALF + 8 && jumpH < 24 && s.hitCooldown <= 0) {
+          s.hitCooldown = 1.5;
+          slowTimer = 1.2;
+          hp = Math.max(0, hp - 15);
+          showMsg('වතුර පාර! පැනලා මඟහරින්න');
+        }
+      }
+
+      // Smooth camera follows player freely
+      camX += (px - camX) * Math.min(1, dt * 6);
+      camZ += (pz - camZ) * Math.min(1, dt * 6);
 
       const w = canvas.width, h = canvas.height;
-      const horizon = h * 0.36;
+      const originX = w * 0.5 - camX;
+      const originY = h * 0.62 + camZ;
 
-      // Sky + mist
-      const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-      sky.addColorStop(0, '#182b22');
-      sky.addColorStop(0.65, '#3b5d49');
-      sky.addColorStop(1, '#84a38c');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, horizon);
-
-      // Forest ground
-      ctx.fillStyle = '#1e3520';
-      ctx.fillRect(0, horizon, w, h - horizon);
-
-      // Winding sand road segments
-      const startZ = Math.floor(camZ);
-      const endZ = startZ + 95;
-      for (let z = endZ; z > startZ; z -= 1.6) {
-        const p1 = project(trailX(z) - roadHalfWidth, z);
-        const p2 = project(trailX(z) + roadHalfWidth, z);
-        const p3 = project(trailX(z - 1.6) + roadHalfWidth, z - 1.6);
-        const p4 = project(trailX(z - 1.6) - roadHalfWidth, z - 1.6);
-        if (!p1 || !p2 || !p3 || !p4) continue;
-
-        // Grass strip
-        ctx.fillStyle = (Math.floor(z / 2) % 2 === 0) ? '#274525' : '#213b20';
-        ctx.fillRect(0, p3.sy, w, Math.max(2, p1.sy - p3.sy + 2));
-
-        // Sand trail
-        ctx.fillStyle = (Math.floor(z / 2) % 2 === 0) ? '#cbb084' : '#be9f72';
-        ctx.beginPath();
-        ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy);
-        ctx.lineTo(p3.sx, p3.sy); ctx.lineTo(p4.sx, p4.sy);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Collect depth-sorted drawables (trees, branches, water streams, player)
-      const drawList = [];
-
-      for (const ob of obstacles) {
-        if (ob.z < camZ + 1 || ob.z > camZ + 88) continue;
-        const proj = project(ob.x, ob.z);
-        if (!proj) continue;
-        drawList.push({ z: ob.z, draw: () => {
-          if (ob.type === 'water') {
-            const wPx = ob.w * proj.scale;
-            const hPx = Math.max(6, ob.d * proj.scale * 0.45);
-            ctx.fillStyle = 'rgba(56, 154, 196, 0.85)';
-            ctx.beginPath();
-            ctx.ellipse(proj.sx, proj.sy, wPx * 0.5, hPx, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(210, 245, 255, 0.7)';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-          } else {
-            const wPx = ob.w * proj.scale;
-            const hPx = Math.max(8, ob.d * proj.scale * 0.45);
-            ctx.fillStyle = '#5c4028';
-            ctx.fillRect(proj.sx - wPx * 0.5, proj.sy - hPx * 0.5, wPx, hPx);
-            ctx.fillStyle = '#2d5927';
-            ctx.beginPath(); ctx.arc(proj.sx - wPx * 0.42, proj.sy, hPx * 1.1, 0, Math.PI * 2); ctx.fill();
-          }
-        }});
-      }
-
-      for (const t of forestProps) {
-        if (t.z < camZ + 1 || t.z > camZ + 95) continue;
-        const proj = project(t.x, t.z);
-        if (!proj) continue;
-        const alpha = Math.max(0.25, Math.min(1, 1.35 - proj.dz / 95));
-        drawList.push({ z: t.z, draw: () => {
-          // Bush base
-          ctx.fillStyle = '#224722';
-          ctx.beginPath(); ctx.arc(proj.sx, proj.sy, Math.max(4, 18 * proj.scale * 0.25), 0, Math.PI * 2); ctx.fill();
-          drawTree3D(t.type, proj.sx, proj.sy, proj.scale * t.scale, alpha);
-        }});
-      }
-
-      const pProj = project(px, pz);
-      if (pProj) {
-        drawList.push({ z: pz, draw: () => {
-          const spr = sprites[dir] || sprites.back || sprites.front;
-          const sh = Math.min(w, h) * 0.22;
-          const sw = sh * 0.72;
-          const jumpPx = jumpZ * pProj.scale * 0.85;
-          const stride = (moving && grounded) ? Math.abs(Math.sin(walkCycle)) * 6 : 0;
-
-          // Shadow on ground
-          ctx.fillStyle = 'rgba(10,10,10,0.42)';
-          ctx.beginPath(); ctx.ellipse(pProj.sx, pProj.sy, sw * 0.42, sw * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-
-          if (spr) {
-            ctx.save();
-            ctx.translate(pProj.sx, pProj.sy - jumpPx - stride);
-            if (moving && grounded) ctx.rotate(Math.sin(walkCycle) * 0.05);
-            ctx.drawImage(spr, -sw * 0.5, -sh, sw, sh);
-            ctx.restore();
-          }
-        }});
-      }
-
-      drawList.sort((a, b) => b.z - a.z);
-      for (const item of drawList) item.draw();
-
-      // Subtle forest canopy vignette
-      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.25, w * 0.5, h * 0.5, w * 0.78);
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(8,18,12,0.52)');
-      ctx.fillStyle = vig;
+      // Dense forest floor
+      ctx.fillStyle = '#203b22';
       ctx.fillRect(0, 0, w, h);
 
-      distEl.textContent = Math.max(0, Math.round(pz - 4));
+      // Draw winding sand trail
+      const zMin = Math.floor(camZ - h * 0.72);
+      const zMax = Math.ceil(camZ + h * 0.45);
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Grass border
+      ctx.strokeStyle = '#345a31';
+      ctx.lineWidth = ROAD_HALF * 2.55;
+      ctx.beginPath();
+      for (let z = zMin; z <= zMax; z += 14) {
+        const sx = originX + trailX(z);
+        const sy = originY - z;
+        if (z === zMin) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+
+      // Sand path
+      ctx.strokeStyle = '#cbb084';
+      ctx.lineWidth = ROAD_HALF * 2;
+      ctx.beginPath();
+      for (let z = zMin; z <= zMax; z += 14) {
+        const sx = originX + trailX(z);
+        const sy = originY - z;
+        if (z === zMin) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+
+      // 2 narrow streams crossing the trail
+      for (const s of streams) {
+        if (s.z < zMin - 40 || s.z > zMax + 40) continue;
+        const cx = trailX(s.z);
+        const sy = originY - s.z;
+        ctx.strokeStyle = '#2f95c7';
+        ctx.lineWidth = s.width;
+        ctx.beginPath();
+        ctx.moveTo(originX + cx - ROAD_HALF * 2.2, sy - 10);
+        ctx.quadraticCurveTo(originX + cx, sy + 10, originX + cx + ROAD_HALF * 2.2, sy - 6);
+        ctx.stroke();
+      }
+
+      // Fallen branches
+      for (const b of branches) {
+        if (b.z < zMin - 30 || b.z > zMax + 30) continue;
+        const bx = originX + trailX(b.z) + b.xOffset;
+        const by = originY - b.z;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(b.angle);
+        ctx.fillStyle = '#5c3f26';
+        ctx.fillRect(-b.len * 0.5, -7, b.len, 14);
+        ctx.fillStyle = '#2d5c28';
+        ctx.beginPath(); ctx.arc(-b.len * 0.45, 0, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // Dense trees of 4 types around the trail
+      for (const t of trees) {
+        if (t.z < zMin - 60 || t.z > zMax + 60) continue;
+        const sx = originX + t.x;
+        const sy = originY - t.z;
+        if (sx < -80 || sx > w + 80) continue;
+        drawTreeTopDown(t, sx, sy);
+      }
+
+      // Player shadow + sprite
+      const psx = originX + px;
+      const psy = originY - pz;
+      const spr = sprites[dir] || sprites.back || sprites.front;
+      const bob = (moving && grounded) ? Math.abs(Math.sin(walkCycle)) * 5 : 0;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(psx, psy + 6, Math.max(10, 22 - jumpH * 0.2), Math.max(5, 10 - jumpH * 0.1), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (spr) {
+        const sw = 68, sh = 92;
+        ctx.save();
+        ctx.translate(psx, psy - jumpH - bob);
+        if (moving && grounded) ctx.rotate(Math.sin(walkCycle) * 0.06);
+        ctx.drawImage(spr, -sw * 0.5, -sh * 0.82, sw, sh);
+        ctx.restore();
+      }
+
+      distEl.textContent = Math.max(0, Math.round(pz / 10));
       hpEl.textContent = hp;
       stateEl.textContent = !grounded ? 'පනිමින්' : (slowTimer > 0 ? 'සිරවුණා!' : (moving ? 'හරවමින්' : 'නැවතී'));
 
       requestAnimationFrame(loop);
     }
+    let last = performance.now();
     requestAnimationFrame(loop);
   </script>
 </body>
