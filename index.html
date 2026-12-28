@@ -1,43 +1,250 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Sri Pada Trail</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18301d;touch-action:none}canvas{display:block;width:100%;height:100%}#hud{position:fixed;top:10px;left:10px;color:#fff;font:13px sans-serif;background:rgba(0,0,0,.65);padding:6px 10px;border-radius:8px}#joy{position:fixed;left:20px;bottom:20px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid #fff6}#stick{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:#fff}#jump{position:fixed;right:20px;bottom:34px;width:76px;height:76px;border-radius:50%;border:0;background:#c85a32;color:#fff;font-weight:bold}</style></head><body><canvas id="c"></canvas><div id="hud">දුර: <span id="d">0</span>m · ජීව: <span id="h">100</span>%</div><div id="joy"><div id="stick"></div></div><button id="jump">පනින්න</button><script>
-const c=document.getElementById("c"),ctx=c.getContext("2d"),dEl=document.getElementById("d"),hEl=document.getElementById("h");
-const fit=()=>{c.width=innerWidth;c.height=innerHeight};fit();addEventListener("resize",fit);
-const rng=n=>{const x=Math.sin(n*78.233)*43758.5453;return x-Math.floor(x)};
-const roadX=z=>Math.sin(z*0.01)*200+Math.cos(z*0.004)*80,R=66;
-const streams=[{z:450,w:46,cd:0},{z:1050,w:52,cd:0}];
-const branches=[];for(let z=180;z<1400;z+=210)if(Math.abs(z-450)>60&&Math.abs(z-1050)>60)branches.push({z,off:(rng(z)-.5)*40,cd:0});
-const trees=[];for(let i=0;i<900;i++){const z=-200+rng(i*2.3)*1700,s=rng(i*5)<.5?-1:1;trees.push({x:roadX(z)+s*(R+35+rng(i*7)*420),z,t:i%4,r:18+rng(i*11)*22})}
-const spr={};["front","back","left","right"].forEach(k=>{const i=new Image();i.src="player_"+k+".png";i.onload=()=>spr[k]=i});
-const joy=document.getElementById("joy"),stick=document.getElementById("stick"),keys={};
-let jx=0,jy=0,pid=null,px=roadX(0),pz=0,camX=px,camZ=0,jh=0,vz=0,g=true,hp=100,slow=0,dir="back",walk=0;
-addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=1;if(e.code==="Space"&&g){vz=250;g=false}});
-addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=0});
-document.getElementById("jump").onclick=()=>{if(g){vz=250;g=false}};
-const setJ=(x,y)=>{const r=joy.getBoundingClientRect(),dx=x-r.left-r.width/2,dy=y-r.top-r.height/2,l=Math.hypot(dx,dy)||1,cl=Math.min(l,35);stick.style.transform=`translate(${dx/l*cl}px,${dy/l*cl}px)`;jx=dx/l*(cl/35);jy=dy/l*(cl/35)};
-joy.onpointerdown=e=>{pid=e.pointerId;joy.setPointerCapture(pid);setJ(e.clientX,e.clientY)};
-joy.onpointermove=e=>{if(e.pointerId===pid)setJ(e.clientX,e.clientY)};
-joy.onpointerup=e=>{if(e.pointerId===pid){pid=null;jx=jy=0;stick.style.transform="translate(0,0)"}};
-let last=performance.now();
-function loop(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;
-  let ix=jx+(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),iy=jy+(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
-  const m=Math.hypot(ix,iy);if(m>1){ix/=m;iy/=m}if(slow>0)slow-=dt;
-  const mov=m>.12;if(mov){const sp=slow>0?115:230;px+=ix*sp*dt;pz-=iy*sp*dt;dir=Math.abs(ix)>Math.abs(iy)*1.15?(ix>0?"right":"left"):(iy>0?"front":"back");walk+=dt*11}
-  vz-=780*dt;jh+=vz*dt;if(jh<=0){jh=0;vz=0;g=true}
-  for(const b of branches){if(b.cd>0)b.cd-=dt;if(Math.abs(pz-b.z)<18&&Math.abs(px-roadX(b.z)-b.off)<48&&jh<24&&b.cd<=0){b.cd=1.5;slow=1.1;hp=Math.max(0,hp-10);pz-=18}}
-  for(const s of streams){if(s.cd>0)s.cd-=dt;if(Math.abs(pz-s.z)<s.w*.45&&Math.abs(px-roadX(s.z))<R+10&&jh<24&&s.cd<=0){s.cd=1.5;slow=1.2;hp=Math.max(0,hp-15)}}
-  camX+=(px-camX)*Math.min(1,dt*6.5);camZ+=(pz-camZ)*Math.min(1,dt*6.5);
-  const ox=c.width/2-camX,oy=c.height*.64+camZ;
-  ctx.fillStyle="#224224";ctx.fillRect(0,0,c.width,c.height);
-  const z0=Math.floor(camZ-c.height*.78),z1=Math.ceil(camZ+c.height*.48);
-  const path=(w,col)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap="round";ctx.beginPath();for(let z=z0;z<=z1;z+=16){const x=ox+roadX(z),y=oy-z;z===z0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke()};
-  path(R*2.55,"#386334");path(R*2,"#d1b588");
-  for(const s of streams){if(s.z<z0-50||s.z>z1+50)continue;ctx.strokeStyle="#2f95c7";ctx.lineWidth=s.w;ctx.beginPath();ctx.moveTo(ox+roadX(s.z)-R*2.2,oy-s.z-8);ctx.lineTo(ox+roadX(s.z)+R*2.2,oy-s.z+8);ctx.stroke()}
-  for(const b of branches){if(b.z<z0-40||b.z>z1+40)continue;ctx.fillStyle="#5e4026";ctx.fillRect(ox+roadX(b.z)+b.off-44,oy-b.z-7,88,14)}
-  const cols=["#143b1e","#2f6b2d","#537d36","#588238"];
-  for(const t of trees){if(t.z<z0-60||t.z>z1+60)continue;const sx=ox+t.x,sy=oy-t.z;if(sx>-80&&sx<c.width+80){ctx.fillStyle=cols[t.t];ctx.beginPath();ctx.arc(sx,sy,t.r,0,7);ctx.fill()}}
-  const psx=ox+px,psy=oy-pz,im=spr[dir]||spr.back||spr.front,bob=mov&&g?Math.abs(Math.sin(walk))*5:0;
-  ctx.fillStyle="rgba(0,0,0,.35)";ctx.beginPath();ctx.ellipse(psx,psy+6,Math.max(10,22-jh*.2),9,0,0,7);ctx.fill();
-  if(im)ctx.drawImage(im,psx-36,psy-jh-bob-80,72,96);else{ctx.fillStyle="#e67e22";ctx.beginPath();ctx.arc(psx,psy-jh-bob-24,20,0,7);ctx.fill()}
-  dEl.textContent=Math.max(0,Math.round(pz/10));hEl.textContent=hp;requestAnimationFrame(loop);
-}requestAnimationFrame(loop);
-</script></body></html>
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <link rel="icon" href="data:," />
+  <title>Sri Pada Trail</title>
+  <style>
+    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#16291d;touch-action:none}
+    canvas{display:block;width:100%;height:100%}
+    #hud{position:fixed;top:12px;left:12px;color:#f4f7f2;font-family:sans-serif;background:rgba(10,18,13,.78);padding:8px 12px;border-radius:10px;font-size:13px;z-index:5}
+    #msg{position:fixed;top:12px;right:12px;color:#fff2cc;font-family:sans-serif;background:rgba(125,52,18,.92);padding:8px 12px;border-radius:10px;font-size:13px;display:none;z-index:5}
+    #joy{position:fixed;left:24px;bottom:24px;width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);z-index:5}
+    #stick{position:absolute;left:40px;top:40px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92)}
+    #jump{position:fixed;right:24px;bottom:40px;width:82px;height:82px;border-radius:50%;border:none;background:#c85a32;color:#fff;font-size:16px;font-weight:bold;z-index:5}
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">දුර: <span id="dist">0</span> m · ජීව: <span id="hp">100</span>% · <span id="state">සූදානම්</span></div>
+  <div id="msg"></div>
+  <div id="joy"><div id="stick"></div></div>
+  <button id="jump">පනින්න</button>
+  <script>
+    (function(){
+      var canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+      var distEl=document.getElementById("dist"),hpEl=document.getElementById("hp"),stateEl=document.getElementById("state"),msgEl=document.getElementById("msg");
+      function fit(){canvas.width=Math.max(300,window.innerWidth);canvas.height=Math.max(200,window.innerHeight)}
+      fit();window.addEventListener("resize",fit);
+
+      function rng(n){var x=Math.sin(n*78.233)*43758.5453;return x-Math.floor(x)}
+      var ROAD_HALF=3.8;
+      function trailX(z){return Math.sin(z*0.045)*13+Math.cos(z*0.019)*6}
+
+      // Only 2 streams crossing the trail
+      var streams=[{z:145,w:3.6,cd:0},{z:320,w:4.2,cd:0}];
+
+      // Fallen branches across the trail
+      var branches=[];
+      for(var bz=48;bz<460;bz+=54){
+        if(Math.abs(bz-145)<18||Math.abs(bz-320)<18)continue;
+        branches.push({z:bz,off:(rng(bz*1.7)-0.5)*3.4,w:3.4,cd:0});
+      }
+
+      // Dense 4-type jungle trees & bushes on both sides
+      var props=[];
+      for(var i=0;i<900;i++){
+        var pz0=-10+rng(i*2.3)*490;
+        var side=rng(i*5.1)<0.5?-1:1;
+        var dist=ROAD_HALF+2.2+Math.pow(rng(i*7.9),0.72)*34;
+        props.push({x:trailX(pz0)+side*dist,z:pz0,t:i%4,s:0.75+rng(i*11.3)*0.95});
+      }
+
+      // Load PNG sprites and key out dark box safely
+      var sprites={};
+      ["front","back","left","right"].forEach(function(k){
+        var im=new Image();
+        im.onload=function(){
+          try{
+            var c=document.createElement("canvas");c.width=im.width;c.height=im.height;
+            var g=c.getContext("2d");g.drawImage(im,0,0);
+            var d=g.getImageData(0,0,c.width,c.height),px=d.data;
+            var bgR=px[0],bgG=px[1],bgB=px[2];
+            for(var p=0;p<px.length;p+=4){
+              var dist=Math.hypot(px[p]-bgR,px[p+1]-bgG,px[p+2]-bgB);
+              var lum=(px[p]+px[p+1]+px[p+2])/3;
+              if(dist<48||lum<34)px[p+3]=0;
+            }
+            g.putImageData(d,0,0);sprites[k]=c;
+          }catch(e){sprites[k]=im}
+        };
+        im.src="player_"+k+".png";
+      });
+
+      // Controls (Joystick + WASD/Arrows)
+      var joy=document.getElementById("joy"),stick=document.getElementById("stick");
+      var jx=0,jy=0,pid=null,keys={};
+      window.addEventListener("keydown",function(e){keys[e.key.toLowerCase()]=true;if(e.code==="Space")jump()});
+      window.addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
+      function setStick(cx,cy){
+        var r=joy.getBoundingClientRect(),dx=cx-(r.left+r.width/2),dy=cy-(r.top+r.height/2);
+        var max=40,len=Math.hypot(dx,dy)||1,cl=Math.min(len,max),nx=(dx/len)*cl,ny=(dy/len)*cl;
+        stick.style.transform="translate("+nx+"px,"+ny+"px)";jx=nx/max;jy=ny/max;
+      }
+      joy.addEventListener("pointerdown",function(e){pid=e.pointerId;joy.setPointerCapture(e.pointerId);setStick(e.clientX,e.clientY)});
+      joy.addEventListener("pointermove",function(e){if(e.pointerId===pid)setStick(e.clientX,e.clientY)});
+      joy.addEventListener("pointerup",function(e){if(e.pointerId===pid){pid=null;jx=0;jy=0;stick.style.transform="translate(0,0)"}});
+
+      var px=trailX(6),pz=6,camX=px,camZ=pz-8.5;
+      var jh=0,vz=0,grounded=true,hp=100,slow=0,msgT=0,dir="back",walk=0;
+      function note(t){msgEl.textContent=t;msgEl.style.display="block";msgT=1.6}
+      function jump(){if(grounded){vz=9.2;grounded=false}}
+      document.getElementById("jump").addEventListener("click",jump);
+
+      // Safe perspective projection (never inverts or blows up)
+      function proj(wx,wz,w,h){
+        var dz=wz-camZ;
+        if(dz<=1.2)return null;
+        var horizon=h*0.37;
+        var fov=h*0.58;
+        var sc=fov/dz;
+        var sx=w*0.5+(wx-camX)*sc;
+        var sy=horizon+(h-horizon)*(1-Math.min(0.96,6.2/dz));
+        return {sx:sx,sy:sy,sc:sc,dz:dz};
+      }
+
+      function drawTree(t,sx,sy,sc,alpha){
+        var s=Math.min(3.4,Math.max(0.18,sc*0.095*t.s));
+        ctx.save();
+        ctx.globalAlpha=alpha;
+        ctx.translate(sx,sy);
+        ctx.scale(s,s);
+        if(t.t===0){
+          ctx.fillStyle="#4a3322";ctx.fillRect(-7,-54,14,54);
+          ctx.fillStyle="#163d21";ctx.beginPath();ctx.moveTo(0,-172);ctx.lineTo(-56,-88);ctx.lineTo(56,-88);ctx.closePath();ctx.fill();
+          ctx.fillStyle="#21562d";ctx.beginPath();ctx.moveTo(0,-132);ctx.lineTo(-70,-46);ctx.lineTo(70,-46);ctx.closePath();ctx.fill();
+        }else if(t.t===1){
+          ctx.fillStyle="#543c2b";ctx.fillRect(-9,-48,18,48);
+          ctx.fillStyle="#2b6129";
+          ctx.beginPath();ctx.arc(0,-88,46,0,Math.PI*2);ctx.arc(-34,-70,32,0,Math.PI*2);ctx.arc(34,-72,34,0,Math.PI*2);ctx.fill();
+        }else if(t.t===2){
+          for(var b=-2;b<=2;b++){
+            ctx.strokeStyle=b%2===0?"#5b8038":"#3f6829";ctx.lineWidth=7;
+            ctx.beginPath();ctx.moveTo(b*9,0);ctx.quadraticCurveTo(b*15,-72,b*24,-138);ctx.stroke();
+          }
+        }else{
+          ctx.strokeStyle="#6a5847";ctx.lineWidth=10;
+          ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-60);ctx.lineTo(34,-102);ctx.moveTo(0,-44);ctx.lineTo(-32,-92);ctx.stroke();
+          ctx.fillStyle="#4e7334";
+          ctx.beginPath();ctx.arc(34,-108,26,0,Math.PI*2);ctx.arc(-32,-96,22,0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      var prev=performance.now();
+      function frame(now){
+        var dt=Math.min(0.05,(now-prev)/1000);prev=now;
+        var ix=jx;if(keys.d||keys.arrowright)ix+=1;if(keys.a||keys.arrowleft)ix-=1;
+        var iy=jy;if(keys.s||keys.arrowdown)iy+=1;if(keys.w||keys.arrowup)iy-=1;
+        var mag=Math.hypot(ix,iy);if(mag>1){ix/=mag;iy/=mag}
+        if(slow>0)slow-=dt;if(msgT>0){msgT-=dt;if(msgT<=0)msgEl.style.display="none"}
+
+        var moving=mag>0.12;
+        if(moving){
+          var sp=slow>0?4.6:9.5;
+          px+=ix*sp*dt;pz+=(-iy)*sp*dt;
+          if(Math.abs(ix)>Math.abs(iy)*1.15)dir=ix>0?"right":"left";else dir=iy>0?"front":"back";
+          walk+=dt*11;
+        }
+        vz-=24*dt;jh+=vz*dt;if(jh<=0){jh=0;vz=0;grounded=true}
+
+        for(var bi=0;bi<branches.length;bi++){
+          var br=branches[bi];if(br.cd>0)br.cd-=dt;
+          var bx=trailX(br.z)+br.off;
+          if(Math.abs(pz-br.z)<1.2&&Math.abs(px-bx)<br.w*0.55&&jh<1.05&&br.cd<=0){
+            br.cd=1.5;slow=1.1;hp=Math.max(0,hp-10);pz-=1.4;note("වැටුණු අත්තක්! පැනලා යන්න");
+          }
+        }
+        for(var si=0;si<streams.length;si++){
+          var st=streams[si];if(st.cd>0)st.cd-=dt;
+          if(Math.abs(pz-st.z)<st.w*0.45&&Math.abs(px-trailX(st.z))<ROAD_HALF+1.2&&jh<1.05&&st.cd<=0){
+            st.cd=1.5;slow=1.2;hp=Math.max(0,hp-15);note("වතුර පාර! පැනලා මඟහරින්න");
+          }
+        }
+
+        camX+=(px-camX)*Math.min(1,dt*5.5);
+        camZ+=((pz-8.5)-camZ)*Math.min(1,dt*6.5);
+
+        var w=canvas.width,h=canvas.height,horizon=h*0.37;
+        var sky=ctx.createLinearGradient(0,0,0,horizon);
+        sky.addColorStop(0,"#162a21");sky.addColorStop(0.7,"#3a5c49");sky.addColorStop(1,"#83a38c");
+        ctx.fillStyle=sky;ctx.fillRect(0,0,w,horizon);
+        ctx.fillStyle="#1d3621";ctx.fillRect(0,horizon,w,h-horizon);
+
+        // Winding sand trail segments
+        var zStart=Math.max(1,Math.floor(camZ+2));
+        var zEnd=zStart+72;
+        for(var z=zEnd;z>zStart;z-=1.8){
+          var p1=proj(trailX(z)-ROAD_HALF,z,w,h);
+          var p2=proj(trailX(z)+ROAD_HALF,z,w,h);
+          var p3=proj(trailX(z-1.8)+ROAD_HALF,z-1.8,w,h);
+          var p4=proj(trailX(z-1.8)-ROAD_HALF,z-1.8,w,h);
+          if(!p1||!p2||!p3||!p4)continue;
+          ctx.fillStyle=(Math.floor(z/2)%2===0)?"#cbb084":"#be9f72";
+          ctx.beginPath();ctx.moveTo(p1.sx,p1.sy);ctx.lineTo(p2.sx,p2.sy);ctx.lineTo(p3.sx,p3.sy);ctx.lineTo(p4.sx,p4.sy);ctx.closePath();ctx.fill();
+        }
+
+        // Depth-sorted draw list
+        var list=[];
+        for(var s2=0;s2<streams.length;s2++){
+          var wtr=streams[s2];var wp=proj(trailX(wtr.z),wtr.z,w,h);
+          if(!wp)continue;
+          list.push({z:wtr.z,fn:(function(ww,pp){return function(){
+            var rw=Math.max(24,ROAD_HALF*2.2*pp.sc);
+            var rh=Math.max(5,wtr.w*pp.sc*0.42);
+            ctx.fillStyle="rgba(47,149,199,0.86)";
+            ctx.beginPath();ctx.ellipse(pp.sx,pp.sy,rw,rh,0,0,Math.PI*2);ctx.fill();
+          }})(wtr,wp)});
+        }
+        for(var b2=0;b2<branches.length;b2++){
+          var br2=branches[b2];var bp=proj(trailX(br2.z)+br2.off,br2.z,w,h);
+          if(!bp)continue;
+          list.push({z:br2.z,fn:(function(brr,pp){return function(){
+            var bw=Math.max(16,brr.w*pp.sc*0.75);
+            var bh=Math.max(5,pp.sc*0.55);
+            ctx.fillStyle="#5d3f26";ctx.fillRect(pp.sx-bw*0.5,pp.sy-bh*0.5,bw,bh);
+          }})(br2,bp)});
+        }
+        for(var t2=0;t2<props.length;t2++){
+          var tr=props[t2];if(tr.z<camZ+2||tr.z>camZ+76)continue;
+          var tp=proj(tr.x,tr.z,w,h);if(!tp)continue;
+          var alpha=Math.max(0.25,Math.min(1,1.3-(tp.dz/76)));
+          list.push({z:tr.z,fn:(function(tree,pp,al){return function(){
+            ctx.fillStyle="#224722";
+            ctx.beginPath();ctx.arc(pp.sx,pp.sy,Math.max(3,pp.sc*0.9),0,Math.PI*2);ctx.fill();
+            drawTree(tree,pp.sx,pp.sy,pp.sc,al);
+          }})(tr,tp,alpha)});
+        }
+
+        var pp=proj(px,pz,w,h);
+        if(pp){
+          list.push({z:pz,fn:function(){
+            var im=sprites[dir]||sprites.back||sprites.front;
+            var sh=Math.min(w,h)*0.22,sw=sh*0.72;
+            var bob=(moving&&grounded)?Math.abs(Math.sin(walk))*6:0;
+            var jumpPx=jh*pp.sc*0.95;
+            ctx.fillStyle="rgba(0,0,0,0.38)";
+            ctx.beginPath();ctx.ellipse(pp.sx,pp.sy,sw*0.42,sw*0.13,0,0,Math.PI*2);ctx.fill();
+            if(im){
+              ctx.save();ctx.translate(pp.sx,pp.sy-jumpPx-bob);
+              if(moving&&grounded)ctx.rotate(Math.sin(walk)*0.05);
+              ctx.drawImage(im,-sw*0.5,-sh,sw,sh);ctx.restore();
+            }
+          }});
+        }
+
+        list.sort(function(a,b){return b.z-a.z});
+        for(var i=0;i<list.length;i++)list[i].fn();
+
+        distEl.textContent=Math.max(0,Math.round(pz-6));
+        hpEl.textContent=hp;
+        var st="නැවතී";if(!grounded)st="පනිමින්";else if(slow>0)st="සිරවුණා!";else if(moving)st="හරවමින්";
+        stateEl.textContent=st;
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
